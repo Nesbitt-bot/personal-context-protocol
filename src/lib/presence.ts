@@ -11,18 +11,17 @@ export function presenceLights(
 ): Lights {
   const result: Lights = { sessions: {}, tasks: {} };
   const parent = new Map(parents.map((t) => [t.id, t.parentId]));
-  const linked = new Map<string, string>();
   for (const row of reports) {
     if (row.state === 'closed') continue;
-    const light = row.state === 'synced' && now - row.seenAt.getTime() < LEASE_MS ? 'live' : 'problem';
-    if (result.sessions[row.id] !== 'problem') result.sessions[row.id] = light;
-    if (row.taskId) linked.set(row.id, row.taskId);
-  }
-  // Merge at most twice per task. A red sibling must not hide activity in a
-  // healthy branch, including when a parent is collapsed. Also cycle-safe.
-  for (const [id, taskId] of linked) {
-    const light = result.sessions[id];
-    let task: string | null = taskId;
+    const fresh = now - row.seenAt.getTime() < LEASE_MS;
+    const synced = row.state === 'synced';
+    const sessionLight = fresh && synced ? 'live' : 'problem';
+    if (result.sessions[row.id] !== 'problem') result.sessions[row.id] = sessionLight;
+
+    // A fresh heartbeat confirms activity even when the transcript is behind.
+    // Preserve the sync warning separately and propagate both through collapsed branches.
+    const light: Light = fresh && !synced ? 'mixed' : sessionLight;
+    let task = row.taskId;
     while (task && parent.has(task)) {
       const prev: Light | undefined = result.tasks[task];
       if (prev === light || prev === 'mixed') break;

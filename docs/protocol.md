@@ -905,11 +905,17 @@ close only on a normal exit. Success is 204. A 409 means the lease ended or a
 new run replaced this one: stop that worker, do not reclaim the lease.
 
 `GET /api/v1/presence` is an authenticated, non-cacheable UI snapshot. It maps
-visible session IDs, and for admins task IDs, to `live`, `problem`, or (for tasks with both) `mixed`. After 65
-seconds without a heartbeat a live session becomes a problem. Out-of-sync
-reports are problems immediately. Clean closes and never-monitored history
-have no light. A mixed parent keeps its active light on a red background. A dashboard connection error clears old indicators rather than
-claiming a session failed. Polling does not refresh any lease.
+visible session IDs and, for admins, task IDs. A `live` session has a fresh,
+synced heartbeat. An unsynced or expired session is a `problem`. A fresh
+heartbeat on an unsynced session gives its task both a green activity light
+and a red sync warning (`mixed`). A parent also shows both when different
+descendants contribute activity and a problem. Leases expire after 65 seconds;
+clean closes and never-monitored sessions have no light. A failed poll clears
+old indicators. Polling does not refresh a lease.
+
+On `/projects`, Last updated includes the latest session heartbeat from the
+task or its descendants. The list paginates parent tasks and starts with
+their children collapsed. Archived tasks stay in their own section.
 
 ## Scoped search (web UI only)
 

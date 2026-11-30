@@ -1,6 +1,6 @@
-import { asc, count, desc, eq, isNotNull, max, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, max, ne, sql } from 'drizzle-orm';
 import { db } from './db';
-import { messages, projects, sessions, taskProjects, taskResources, tasks, topics } from './schema';
+import { messages, projects, sessions, sessionPresence, taskProjects, taskResources, tasks, topics } from './schema';
 import { ensureBoard } from './task-store';
 import { sortTasks, type BoardView, type TaskDetail, type TaskItem, type TaskSession, type TaskSortKey, type SortDir } from './task-types';
 import { buildRecordingUrl } from './recording-url';
@@ -66,11 +66,11 @@ async function sessionCounts(): Promise<{ sessionCount: Map<string, number>; tur
     .groupBy(sessions.taskId);
   for (const row of turnRows) turns.set(row.taskId!, Number(row.n));
 
-  // Last session activity: the latest message, falling back to the session's
-  // last update, so a task reflects its sessions rather than its own edit time.
+  // A resumed session can heartbeat before its next message is imported.
   const actRows = await db
-    .select({ taskId: sessions.taskId, last: max(sql<string>`COALESCE(${sessions.lastMessageAt}, ${sessions.updatedAt})`) })
+    .select({ taskId: sessions.taskId, last: max(sql<string>`GREATEST(COALESCE(${sessions.lastMessageAt}, ${sessions.updatedAt}), ${sessionPresence.seenAt})`) })
     .from(sessions)
+    .leftJoin(sessionPresence, and(eq(sessionPresence.sessionId, sessions.id), ne(sessionPresence.state, 'closed')))
     .where(isNotNull(sessions.taskId))
     .groupBy(sessions.taskId);
   for (const row of actRows) lastActivity.set(row.taskId!, row.last ? new Date(row.last) : null);
