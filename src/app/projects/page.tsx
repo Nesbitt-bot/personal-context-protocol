@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
 import { readJsonResponse } from '@/lib/http';
@@ -12,6 +11,7 @@ import { BoardToolbar } from '@/components/tasks/board/board-toolbar';
 import { BoardGroups, BoardHeader, TaskBranch, UNASSIGNED_GROUP_KEY } from '@/components/tasks/board/board-groups';
 import { buildForest, isDescendant, siblingKey } from '@/components/tasks/board/forest';
 import type { CreateProjectInput, DropZone, RowContext, ViewMode } from '@/components/tasks/board/types';
+import { TaskDetailDrawer } from '@/components/tasks/detail/task-detail-drawer';
 
 const PAGE_SIZE = 30;
 
@@ -33,7 +33,6 @@ function Pager({ total, page, pages, onPage }: { total: number; page: number; pa
 
 /** The Asana-like sprint board: grouped/flat tasks with selection, inline edits and drag & drop. */
 export default function ProjectsPage() {
-  const router = useRouter();
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [board, setBoard] = useState<BoardView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -182,7 +181,6 @@ export default function ProjectsPage() {
 
   function openTask(task: TaskItem) {
     setSelection({ kind: 'task', id: task.id });
-    router.push(`/tasks/${encodeURIComponent(task.id)}`);
   }
 
   function handleDragStart(task: TaskItem) {
@@ -389,6 +387,16 @@ export default function ProjectsPage() {
           </>
         )}
       </section>
+      {selection?.kind === 'task' && (
+        <TaskDetailDrawer
+          id={selection.id}
+          onClose={() => setSelection(null)}
+          onDeleted={() => {
+            setSelection(null);
+            void load(sort, dir);
+          }}
+        />
+      )}
     </main>
   );
 }

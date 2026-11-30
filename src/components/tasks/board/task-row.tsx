@@ -55,7 +55,7 @@ export function TaskRow(props: TaskRowProps) {
     <div
       data-presence={lights.tasks[task.id]}
       draggable={!editing}
-      onClick={() => props.onSelect(task)}
+      onClick={() => props.onOpen(task)}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', task.id);
         e.dataTransfer.effectAllowed = 'move';

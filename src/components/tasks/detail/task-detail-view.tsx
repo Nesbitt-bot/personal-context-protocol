@@ -23,7 +23,7 @@ import { fromDateInputValue, toDateInputValue } from './format';
  * Rendered both as a standalone page and inside the board's side panel; `onBack`
  * / `onDeleted` let the host decide how to leave or react to a deletion.
  */
-export function TaskDetailView({ id, onBack, onDeleted }: { id: string; onBack?: () => void; onDeleted?: () => void }) {
+export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }: { id: string; onBack?: () => void; onDeleted?: () => void; hideNavigation?: boolean }) {
   const lights = useLights();
   const router = useRouter();
 
@@ -199,13 +199,13 @@ export function TaskDetailView({ id, onBack, onDeleted }: { id: string; onBack?:
 
   return (
     <div className="space-y-6">
-      <div>
+      {!hideNavigation && <div>
         {onBack ? (
           <button className="inline-flex items-center gap-1 text-sm text-slate-600 hover:underline dark:text-slate-400" onClick={onBack} type="button"><ArrowLeft size={14} /> Back</button>
         ) : (
           <Link href="/projects" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:underline dark:text-slate-400"><ArrowLeft size={14} /> Board</Link>
         )}
-      </div>
+      </div>}
       {error && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">{error}</div>}
       {status && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">{status}</div>}
       {user && !user.is_admin && <p className="text-sm text-slate-600 dark:text-slate-400">This task view is available to PCP admins.</p>}

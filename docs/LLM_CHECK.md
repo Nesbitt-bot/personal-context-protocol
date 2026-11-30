@@ -566,3 +566,12 @@ Append what this round actually did below:
   both warning and activity indicators. Without reloading, a confirmed sync
   changed the indicator to green alone and an expired lease changed it to red.
 - Typecheck, production build, and all 440 Vitest tests passed. No migration.
+
+## 2026-11-30 — Sprintboard task detail drawer (v0.4.10)
+
+- Task clicks on `/projects` now open an in-place right-side drawer. The drawer
+  keeps the board route, starts with child rows collapsed, and exposes a
+  `View task detail` link in its upper-left header for full-page navigation.
+- Escape, backdrop, and close-button behavior were checked with Chromium using
+  mocked task responses. Direct `/tasks/:id` navigation remains available.
+- Typecheck and production build passed. No schema or API changes.
