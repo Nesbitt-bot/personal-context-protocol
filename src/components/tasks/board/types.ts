@@ -14,7 +14,7 @@ export interface CreateProjectInput {
 export interface TaskRowProps {
   task: TaskItem;
   depth: number;
-  grouped: boolean;
+  hasChildren: boolean;
   collapsed: boolean;
   projects: TaskProjectRef[];
   draggedId: string | null;
@@ -34,4 +34,4 @@ export interface TaskRowProps {
 }
 
 /** Context shared by every row in one render (task, depth, collapsed and selected vary per row). */
-export type RowContext = Omit<TaskRowProps, 'task' | 'depth' | 'collapsed' | 'selected'>;
+export type RowContext = Omit<TaskRowProps, 'task' | 'depth' | 'hasChildren' | 'collapsed' | 'selected'>;

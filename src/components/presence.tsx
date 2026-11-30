@@ -61,7 +61,7 @@ export function PresenceLight({ state, task = false }: { state?: Light; task?: b
   if (!state) return null;
   const label =
     state === 'mixed'
-      ? 'Live sessions and sync problems'
+      ? 'Live activity with a sync warning'
       : state === 'problem'
         ? 'Out of sync or heartbeat lost'
         : 'Live and in sync';
@@ -70,7 +70,7 @@ export function PresenceLight({ state, task = false }: { state?: Light; task?: b
       role="img"
       aria-label={label}
       title={label}
-      className={`pcp-light ${state === 'problem' ? 'pcp-problem' : task ? 'pcp-task-live' : 'pcp-session-live'}`}
+      className={`pcp-light ${state === 'mixed' ? 'pcp-mixed' : ''} ${state === 'problem' ? 'pcp-problem' : task ? 'pcp-task-live' : 'pcp-session-live'}`}
     />
   );
 }

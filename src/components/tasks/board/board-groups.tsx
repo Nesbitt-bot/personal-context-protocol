@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { ChevronRight, Folder, GitBranch, Inbox, Pencil } from 'lucide-react';
 import type { TaskCategory, TaskItem } from '@/lib/task-types';
-import { buildForest } from './forest';
+import type { Forest } from './forest';
 import { TaskRow } from './task-row';
 import type { RowContext, ViewMode } from './types';
 
@@ -27,7 +27,7 @@ export function BoardHeader() {
   );
 }
 
-function Branch(props: {
+export function TaskBranch(props: {
   item: TaskItem;
   depth: number;
   collapsedMap: Record<string, boolean>;
@@ -36,13 +36,13 @@ function Branch(props: {
   ctx: RowContext;
 }) {
   const { item, depth, collapsedMap, selectedId, children, ctx } = props;
-  const isCollapsed = Boolean(collapsedMap[item.id]);
+  const isCollapsed = collapsedMap[item.id] ?? true;
   return (
     <>
-      <TaskRow task={item} depth={depth} collapsed={isCollapsed} selected={selectedId === item.id} {...ctx} />
+      <TaskRow hasChildren={children.has(item.id)} task={item} depth={depth} collapsed={isCollapsed} selected={selectedId === item.id} {...ctx} />
       {!isCollapsed &&
         (children.get(item.id) ?? []).map((child) => (
-          <Branch key={child.id} item={child} depth={depth + 1} collapsedMap={collapsedMap} selectedId={selectedId} children={children} ctx={ctx} />
+          <TaskBranch key={child.id} item={child} depth={depth + 1} collapsedMap={collapsedMap} selectedId={selectedId} children={children} ctx={ctx} />
         ))}
     </>
   );
@@ -168,7 +168,7 @@ function Group(props: {
       <div className="px-2 pb-2">
         {roots.length === 0 && <p className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No tasks.</p>}
         {roots.map((root) => (
-          <Branch key={root.id} item={root} depth={0} collapsedMap={collapsedMap} selectedId={selectedId} children={children} ctx={ctx} />
+          <TaskBranch key={root.id} item={root} depth={0} collapsedMap={collapsedMap} selectedId={selectedId} children={children} ctx={ctx} />
         ))}
       </div>
     </details>
@@ -178,7 +178,7 @@ function Group(props: {
 /** Grouped (category or project) rendering of the given tasks. */
 export function BoardGroups(props: {
   view: Exclude<ViewMode, 'list'>;
-  pageTasks: TaskItem[];
+  forest: Forest;
   allTasks: TaskItem[];
   categories: TaskCategory[];
   collapsedMap: Record<string, boolean>;
@@ -189,15 +189,13 @@ export function BoardGroups(props: {
   onRenameCategory: (categoryId: string, title: string) => void;
   onDropCategory: (draggedId: string, categoryId: string | null) => void;
 }) {
-  const forest = buildForest(props.pageTasks);
-  const fullForest = buildForest(props.allTasks);
+  const { forest } = props;
 
   if (props.view === 'category') {
     return (
       <div className="space-y-3">
         {props.categories.map((c) => {
           const roots = forest.roots.filter((t) => t.topic_id === c.id);
-          const fullRoots = fullForest.roots.filter((t) => t.topic_id === c.id);
           return (
             <Group
               key={c.id}
@@ -205,7 +203,7 @@ export function BoardGroups(props: {
               icon={<Folder size={14} className="shrink-0 text-slate-400" />}
               groupKey={c.id}
               roots={roots}
-              count={fullRoots.length}
+              count={roots.length}
               children={forest.children}
               collapsedMap={props.collapsedMap}
               selectedId={props.selectedId}
@@ -220,14 +218,13 @@ export function BoardGroups(props: {
         })}
         {(() => {
           const roots = forest.roots.filter((t) => t.topic_id === null);
-          const fullRoots = fullForest.roots.filter((t) => t.topic_id === null);
           return (
             <Group
               title="Unassigned"
               icon={<Inbox size={14} className="shrink-0 text-slate-400" />}
               groupKey={UNASSIGNED_GROUP_KEY}
               roots={roots}
-              count={fullRoots.length}
+              count={roots.length}
               children={forest.children}
               collapsedMap={props.collapsedMap}
               selectedId={props.selectedId}
@@ -270,10 +267,6 @@ export function BoardGroups(props: {
           if (key === 'No project') return t.project_ids.length === 0;
           return t.project_ids.some((pid) => (nameByProjectId.get(pid) ?? pid) === key);
         });
-        const fullRoots = fullForest.roots.filter((t) => {
-          if (key === 'No project') return t.project_ids.length === 0;
-          return t.project_ids.some((pid) => (nameByProjectId.get(pid) ?? pid) === key);
-        });
         return (
           <Group
             key={key}
@@ -281,7 +274,7 @@ export function BoardGroups(props: {
             icon={key === 'No project' ? <Inbox size={14} className="shrink-0 text-slate-400" /> : <GitBranch size={14} className="shrink-0 text-slate-400" />}
             groupKey={key}
             roots={roots}
-            count={fullRoots.length}
+            count={roots.length}
             children={forest.children}
             collapsedMap={props.collapsedMap}
             selectedId={props.selectedId}

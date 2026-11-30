@@ -9,9 +9,8 @@ import { diagnosticMessage, errorCause } from '@/lib/logging';
 import { fetchSignedInUser, SignedInUser, uiAuthHeaders } from '@/lib/client-auth';
 import type { BoardView, SortDir, TaskItem, TaskSortKey } from '@/lib/task-types';
 import { BoardToolbar } from '@/components/tasks/board/board-toolbar';
-import { BoardGroups, BoardHeader, UNASSIGNED_GROUP_KEY } from '@/components/tasks/board/board-groups';
-import { TaskRow } from '@/components/tasks/board/task-row';
-import { isDescendant, siblingKey } from '@/components/tasks/board/forest';
+import { BoardGroups, BoardHeader, TaskBranch, UNASSIGNED_GROUP_KEY } from '@/components/tasks/board/board-groups';
+import { buildForest, isDescendant, siblingKey } from '@/components/tasks/board/forest';
 import type { CreateProjectInput, DropZone, RowContext, ViewMode } from '@/components/tasks/board/types';
 
 const PAGE_SIZE = 30;
@@ -232,7 +231,7 @@ export default function ProjectsPage() {
   }
 
   function handleToggleCollapsed(task: TaskItem) {
-    setCollapsed((prev) => ({ ...prev, [task.id]: !prev[task.id] }));
+    setCollapsed((prev) => ({ ...prev, [task.id]: !(prev[task.id] ?? true) }));
   }
 
   function handleSortChange(sortKey: TaskSortKey, dirValue: SortDir) {
@@ -257,20 +256,21 @@ export default function ProjectsPage() {
   const activeTasks = tasks.filter((t) => !t.completed);
   const archivedTasks = tasks.filter((t) => t.completed);
 
-  const activePages = Math.max(1, Math.ceil(activeTasks.length / PAGE_SIZE));
+  const activeForest = buildForest(activeTasks);
+  const activePages = Math.max(1, Math.ceil(activeForest.roots.length / PAGE_SIZE));
   const activeSafePage = Math.min(Math.max(1, page), activePages);
-  const activePageTasks = activeTasks.slice((activeSafePage - 1) * PAGE_SIZE, activeSafePage * PAGE_SIZE);
+  const activePageTasks = activeForest.roots.slice((activeSafePage - 1) * PAGE_SIZE, activeSafePage * PAGE_SIZE);
 
-  const archivedPages = Math.max(1, Math.ceil(archivedTasks.length / PAGE_SIZE));
+  const archivedForest = buildForest(archivedTasks);
+  const archivedPages = Math.max(1, Math.ceil(archivedForest.roots.length / PAGE_SIZE));
   const archivedSafePage = Math.min(Math.max(1, archivedPage), archivedPages);
-  const archivedPageTasks = archivedTasks.slice((archivedSafePage - 1) * PAGE_SIZE, archivedSafePage * PAGE_SIZE);
+  const archivedPageTasks = archivedForest.roots.slice((archivedSafePage - 1) * PAGE_SIZE, archivedSafePage * PAGE_SIZE);
 
   const selectedId = selection?.kind === 'task' ? selection.id : null;
   const selectedKey = selection?.kind === 'category' ? (selection.id ?? UNASSIGNED_GROUP_KEY) : null;
 
   const ctx: RowContext = {
     projects: board?.projects ?? [],
-    grouped: view !== 'list',
     draggedId,
     onToggleCompleted: toggleCompleted,
     onRename: renameTask,
@@ -331,12 +331,12 @@ export default function ProjectsPage() {
                           activeTasks.length === 0 ? (
                             <p className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No active tasks.</p>
                           ) : (
-                            activePageTasks.map((t) => <TaskRow key={t.id} {...ctx} task={t} depth={0} collapsed={false} selected={selectedId === t.id} />)
+                            activePageTasks.map((t) => <TaskBranch key={t.id} item={t} depth={0} children={activeForest.children} collapsedMap={collapsed} selectedId={selectedId} ctx={ctx} />)
                           )
                         ) : (
                           <BoardGroups
                             view={view}
-                            pageTasks={activeTasks}
+                            forest={activeForest}
                             allTasks={activeTasks}
                             categories={board.categories}
                             collapsedMap={collapsed}
@@ -349,7 +349,7 @@ export default function ProjectsPage() {
                           />
                         )}
                       </div>
-                      {view === 'list' && <Pager total={activeTasks.length} page={activeSafePage} pages={activePages} onPage={setPage} />}
+                      {view === 'list' && <Pager total={activeForest.roots.length} page={activeSafePage} pages={activePages} onPage={setPage} />}
 
                       {archivedTasks.length > 0 && (
                         <details className="mt-6 rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -360,11 +360,11 @@ export default function ProjectsPage() {
                             <BoardHeader />
                             <div className="space-y-1">
                               {view === 'list' ? (
-                                archivedPageTasks.map((t) => <TaskRow key={t.id} {...ctx} task={t} depth={0} collapsed={false} selected={selectedId === t.id} />)
+                                archivedPageTasks.map((t) => <TaskBranch key={t.id} item={t} depth={0} children={archivedForest.children} collapsedMap={collapsed} selectedId={selectedId} ctx={ctx} />)
                               ) : (
                                 <BoardGroups
                                   view={view}
-                                  pageTasks={archivedTasks}
+                                  forest={archivedForest}
                                   allTasks={archivedTasks}
                                   categories={board.categories}
                                   collapsedMap={collapsed}
@@ -377,7 +377,7 @@ export default function ProjectsPage() {
                                 />
                               )}
                             </div>
-                            {view === 'list' && <Pager total={archivedTasks.length} page={archivedSafePage} pages={archivedPages} onPage={setArchivedPage} />}
+                            {view === 'list' && <Pager total={archivedForest.roots.length} page={archivedSafePage} pages={archivedPages} onPage={setArchivedPage} />}
                           </div>
                         </details>
                       )}

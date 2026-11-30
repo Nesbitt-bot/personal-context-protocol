@@ -25,7 +25,7 @@ function stop(e: MouseEvent) {
 /** One task row with inline edit controls, selection highlight and native drag & drop. */
 export function TaskRow(props: TaskRowProps) {
   const lights = useLights();
-  const { task, depth, grouped, collapsed, selected, projects, draggedId } = props;
+  const { task, depth, hasChildren, collapsed, selected, projects, draggedId } = props;
   const [editing, setEditing] = useState<'title' | 'due' | null>(null);
   const [editingPriority, setEditingPriority] = useState(false);
   const [draft, setDraft] = useState('');
@@ -76,7 +76,7 @@ export function TaskRow(props: TaskRowProps) {
         if (!id || id === task.id) return;
         props.onDropOnTask(id, task, zoneFor(e));
       }}
-      style={{ paddingLeft: grouped ? 12 + depth * 20 : undefined }}
+      style={{ paddingLeft: 12 + depth * 20 }}
       className={`group flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 ${selected ? 'border-sky-300 bg-sky-50 dark:border-sky-800 dark:bg-sky-950/40' : 'border-transparent'} ${highlight}`}
     >
       <button
@@ -91,13 +91,14 @@ export function TaskRow(props: TaskRowProps) {
         {task.completed ? <CheckCircle2 size={18} className="text-emerald-500" /> : <Circle size={18} />}
       </button>
 
-      {grouped && task.subtask_count > 0 && (
+      {hasChildren && (
         <button
           className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
           onClick={(e) => {
             stop(e);
             props.onToggleCollapsed(task);
           }}
+          aria-expanded={!collapsed}
           aria-label={collapsed ? 'Expand subtasks' : 'Collapse subtasks'}
           type="button"
         >
