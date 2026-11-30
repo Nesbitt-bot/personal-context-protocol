@@ -26,7 +26,7 @@ it('failure wins regardless of reporter order, but clean stops and historical se
   ]) {
     expect(presenceLights(rows, tree, now)).toEqual({
       sessions: { session: 'problem' },
-      tasks: { child: 'problem', parent: 'problem', root: 'problem' },
+      tasks: { child: 'mixed', parent: 'mixed', root: 'mixed' },
     });
   }
   expect(presenceLights([report('closed')], tree, now)).toEqual({ sessions: {}, tasks: {} });
@@ -41,8 +41,16 @@ it('keeps a flashing task light and red warning for a mixed subtree', () => {
   for (const rows of [reports, [...reports].reverse()])
     expect(presenceLights(rows, [...tree, { id: 'sibling', parentId: 'parent' }], now).tasks).toEqual({
       child: 'live',
-      sibling: 'problem',
+      sibling: 'mixed',
       parent: 'mixed',
       root: 'mixed',
     });
+});
+
+it('retains the sync warning while the task is live and loses green at lease expiry', () => {
+  for (const [age, expected] of [[LEASE_MS - 1, 'mixed'], [LEASE_MS, 'problem']] as const) {
+    const lights = presenceLights([report('unsynced', age)], tree, now);
+    expect(lights.sessions.session).toBe('problem');
+    expect(Object.values(lights.tasks)).toEqual([expected, expected, expected]);
+  }
 });

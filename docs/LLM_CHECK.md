@@ -556,3 +556,13 @@ Append what this round actually did below:
   In a 32-match fixture the task badge read 28 while the page showed 20 tasks.
 - Typecheck, production build, and all 437 Vitest tests (including database
   suites) passed. No migration or search index rebuild is needed.
+
+## 2026-11-30 — Projects board activity and collapsed subtasks (v0.4.9)
+
+- The default list paginated flat rows, and its activity query omitted plugin
+  heartbeats. Verified a heartbeat on a nested session moves its parent ahead
+  of newer-looking tasks while the child remains collapsed on first load.
+- Chromium against disposable PostgreSQL verified expansion, collapse, and
+  both warning and activity indicators. Without reloading, a confirmed sync
+  changed the indicator to green alone and an expired lease changed it to red.
+- Typecheck, production build, and all 440 Vitest tests passed. No migration.
