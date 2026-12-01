@@ -236,9 +236,10 @@ export function mergeTaskJson(row: MergeTaskRow) {
   };
 }
 
-export async function listConflicts(filter: { status?: string; entityIds?: string[] }) {
+export async function listConflicts(filter: { status?: string; entityIds?: string[]; visibility?: import('drizzle-orm').SQL }) {
   const where = [] as ReturnType<typeof eq>[];
   if (filter.status) where.push(eq(syncConflicts.status, filter.status as ConflictRow['status']));
+  if (filter.visibility) where.push(filter.visibility);
   if (filter.entityIds) {
     if (!filter.entityIds.length) return [];
     where.push(inArray(syncConflicts.entityId, filter.entityIds));

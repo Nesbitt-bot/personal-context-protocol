@@ -94,6 +94,7 @@ export const oidcLoginStates = pgTable('oidc_login_states', {
 
 // Topics
 export const topics = pgTable('topics', {
+  ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
   id: text('id').primaryKey(),
   externalKey: text('external_key'),
   title: text('title').notNull(),
@@ -162,6 +163,7 @@ export const taskBoards = pgTable('task_boards', {
 // "archived" state shown under each category. `expectedTurns` is the only
 // progress input the user edits; current turns are derived from linked sessions.
 export const tasks = pgTable('tasks', {
+  ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
   id: text('id').primaryKey(),
   parentId: text('parent_id').references((): AnyPgColumn => tasks.id, { onDelete: 'cascade' }),
   topicId: text('topic_id').references(() => topics.id, { onDelete: 'set null' }),

@@ -1,18 +1,18 @@
+import { visibleTasksFilter, visibleTopicsFilter } from '@/lib/board-access';
+import { visibleSessionsFilter } from '@/lib/session-access';
+import { visibleProjectsFilter } from '@/lib/project-access';
+import type { UiActor } from './ui-auth';
 import { and, asc, count, desc, eq, isNotNull, max, ne, sql } from 'drizzle-orm';
 import { db } from './db';
 import { messages, projects, sessions, sessionPresence, taskProjects, taskResources, tasks, topics } from './schema';
-import { ensureBoard } from './task-store';
+import { boardIdFor, ensureBoard } from './task-store';
 import { sortTasks, type BoardView, type TaskDetail, type TaskItem, type TaskSession, type TaskSortKey, type SortDir } from './task-types';
 import { buildRecordingUrl } from './recording-url';
 
-/**
- * Read models for the sprint board and task detail pages. Tasks are the
- * owner's own work items, so these run for any signed-in admin UI caller (the
- * routes gate with requireAdmin) and return the full board without visibility
- * filtering.
- */
+/** Board reads use the same workspace scope as task search and direct links. */
 
 interface TaskMeta {
+  taskIds: Set<string>;
   topics: Map<string, string>;
   projects: Map<string, { id: string; display_name: string }>;
   projectIds: Map<string, string[]>;
@@ -23,13 +23,13 @@ interface TaskMeta {
   lastActivity: Map<string, Date | null>;
 }
 
-async function topicTitles(): Promise<Map<string, string>> {
-  const rows = await db.select({ id: topics.id, title: topics.title }).from(topics);
+async function topicTitles(actor: UiActor): Promise<Map<string, string>> {
+  const rows = await db.select({ id: topics.id, title: topics.title }).from(topics).where(visibleTopicsFilter(actor));
   return new Map(rows.map((r) => [r.id, r.title]));
 }
 
-async function projectMeta(): Promise<{ refs: Map<string, { id: string; display_name: string }>; list: Array<{ id: string; display_name: string; canonical_key: string }> }> {
-  const rows = await db.select({ id: projects.id, display_name: projects.displayName, canonical_key: projects.canonicalKey }).from(projects).orderBy(asc(projects.displayName));
+async function projectMeta(actor: UiActor): Promise<{ refs: Map<string, { id: string; display_name: string }>; list: Array<{ id: string; display_name: string; canonical_key: string }> }> {
+  const rows = await db.select({ id: projects.id, display_name: projects.displayName, canonical_key: projects.canonicalKey }).from(projects).where(visibleProjectsFilter(actor)).orderBy(asc(projects.displayName));
   const refs = new Map(rows.map((r) => [r.id, { id: r.id, display_name: r.display_name }]));
   return { refs, list: rows.map((r) => ({ id: r.id, display_name: r.display_name, canonical_key: r.canonical_key })) };
 }
@@ -47,14 +47,14 @@ async function taskProjectLinks(): Promise<{ projectIds: Map<string, string[]>; 
   return { projectIds, primaryProject };
 }
 
-async function sessionCounts(): Promise<{ sessionCount: Map<string, number>; turns: Map<string, number>; lastActivity: Map<string, Date | null> }> {
+async function sessionCounts(actor: UiActor): Promise<{ sessionCount: Map<string, number>; turns: Map<string, number>; lastActivity: Map<string, Date | null> }> {
   const sessionCount = new Map<string, number>();
   const turns = new Map<string, number>();
   const lastActivity = new Map<string, Date | null>();
   const rows = await db
     .select({ taskId: sessions.taskId, n: count(sessions.id) })
     .from(sessions)
-    .where(isNotNull(sessions.taskId))
+    .where(and(isNotNull(sessions.taskId),visibleSessionsFilter(actor)))
     .groupBy(sessions.taskId);
   for (const row of rows) sessionCount.set(row.taskId!, Number(row.n));
 
@@ -62,7 +62,7 @@ async function sessionCounts(): Promise<{ sessionCount: Map<string, number>; tur
     .select({ taskId: sessions.taskId, n: count(messages.id) })
     .from(sessions)
     .leftJoin(messages, eq(messages.sessionId, sessions.id))
-    .where(isNotNull(sessions.taskId))
+    .where(and(isNotNull(sessions.taskId),visibleSessionsFilter(actor)))
     .groupBy(sessions.taskId);
   for (const row of turnRows) turns.set(row.taskId!, Number(row.n));
 
@@ -71,7 +71,7 @@ async function sessionCounts(): Promise<{ sessionCount: Map<string, number>; tur
     .select({ taskId: sessions.taskId, last: max(sql<string>`GREATEST(COALESCE(${sessions.lastMessageAt}, ${sessions.updatedAt}), ${sessionPresence.seenAt})`) })
     .from(sessions)
     .leftJoin(sessionPresence, and(eq(sessionPresence.sessionId, sessions.id), ne(sessionPresence.state, 'closed')))
-    .where(isNotNull(sessions.taskId))
+    .where(and(isNotNull(sessions.taskId),visibleSessionsFilter(actor)))
     .groupBy(sessions.taskId);
   for (const row of actRows) lastActivity.set(row.taskId!, row.last ? new Date(row.last) : null);
   return { sessionCount, turns, lastActivity };
@@ -126,15 +126,15 @@ function rollupLastActivity(taskRows: typeof tasks.$inferSelect[], own: Map<stri
 }
 
 async function buildTaskItem(row: typeof tasks.$inferSelect, meta: TaskMeta): Promise<TaskItem> {
-  const projectIds = meta.projectIds.get(row.id) ?? [];
+  const projectIds = (meta.projectIds.get(row.id) ?? []).filter(id => meta.projects.has(id));
   const primaryId = meta.primaryProject.get(row.id);
   const project = primaryId ? (meta.projects.get(primaryId) ?? null) : null;
   const currentTurns = meta.turns.get(row.id) ?? 0;
   const expected = row.expectedTurns;
   return {
     id: row.id,
-    parent_id: row.parentId,
-    topic_id: row.topicId,
+    parent_id: row.parentId && meta.taskIds.has(row.parentId) ? row.parentId : null,
+    topic_id: row.topicId && meta.topics.has(row.topicId) ? row.topicId : null,
     topic_title: row.topicId ? (meta.topics.get(row.topicId) ?? null) : null,
     title: row.title,
     description: row.description,
@@ -156,18 +156,19 @@ async function buildTaskItem(row: typeof tasks.$inferSelect, meta: TaskMeta): Pr
   };
 }
 
-export async function listBoard(sort: TaskSortKey = 'updated', dir?: SortDir): Promise<BoardView> {
-  const board = await ensureBoard();
+export async function listBoard(actor: UiActor, sort: TaskSortKey = 'updated', dir?: SortDir): Promise<BoardView> {
+  const board = await ensureBoard(boardIdFor(actor));
   const [topicRows, projectResult, links, counts, taskRows] = await Promise.all([
-    db.select().from(topics).where(eq(topics.archived, false)).orderBy(asc(topics.title)),
-    projectMeta(),
+    db.select().from(topics).where(and(eq(topics.archived, false),visibleTopicsFilter(actor))).orderBy(asc(topics.title)),
+    projectMeta(actor),
     taskProjectLinks(),
-    sessionCounts(),
-    db.select().from(tasks),
+    sessionCounts(actor),
+    db.select().from(tasks).where(visibleTasksFilter(actor)),
   ]);
 
   const meta: TaskMeta = {
-    topics: await topicTitles(),
+    taskIds: new Set(taskRows.map(t => t.id)),
+    topics: await topicTitles(actor),
     projects: projectResult.refs,
     projectIds: links.projectIds,
     primaryProject: links.primaryProject,
@@ -183,7 +184,7 @@ export async function listBoard(sort: TaskSortKey = 'updated', dir?: SortDir): P
     let open = 0;
     let completed = 0;
     for (const task of taskRows) {
-      if (task.topicId !== t.id || task.parentId) continue;
+      if (task.topicId !== t.id || (task.parentId && meta.taskIds.has(task.parentId))) continue;
       if (task.completed) completed += 1;
       else open += 1;
     }
@@ -225,19 +226,21 @@ function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-export async function taskDetail(id: string, baseUrl: string): Promise<TaskDetail | null> {
-  const [row] = await db.select().from(tasks).where(eq(tasks.id, id)).limit(1);
+export async function taskDetail(actor: UiActor, id: string, baseUrl: string): Promise<TaskDetail | null> {
+  const [row] = await db.select().from(tasks).where(and(eq(tasks.id, id),visibleTasksFilter(actor))).limit(1);
   if (!row) return null;
 
   const [topicRows, projectResult, links, counts] = await Promise.all([
-    db.select().from(topics).where(eq(topics.archived, false)).orderBy(asc(topics.title)),
-    projectMeta(),
+    db.select().from(topics).where(and(eq(topics.archived, false),visibleTopicsFilter(actor))).orderBy(asc(topics.title)),
+    projectMeta(actor),
     taskProjectLinks(),
-    sessionCounts(),
+    sessionCounts(actor),
   ]);
 
+  const allTasks = await db.select().from(tasks).where(visibleTasksFilter(actor));
   const meta: TaskMeta = {
-    topics: await topicTitles(),
+    taskIds: new Set(allTasks.map(t => t.id)),
+    topics: await topicTitles(actor),
     projects: projectResult.refs,
     projectIds: links.projectIds,
     primaryProject: links.primaryProject,
@@ -248,7 +251,6 @@ export async function taskDetail(id: string, baseUrl: string): Promise<TaskDetai
   };
   // Roll turns and last-activity up through the full subtree, so a task's
   // current_turns and last_activity_at include its subtasks' sessions too.
-  const allTasks = await db.select().from(tasks);
   meta.turns = rollupTurns(allTasks, counts.turns, meta.subtaskCount);
   meta.lastActivity = rollupLastActivity(allTasks, counts.lastActivity);
   const task = await buildTaskItem(row, meta);
@@ -267,7 +269,7 @@ export async function taskDetail(id: string, baseUrl: string): Promise<TaskDetai
       device_id: sessions.deviceId,
     })
     .from(sessions)
-    .where(eq(sessions.taskId, id))
+    .where(and(eq(sessions.taskId, id),visibleSessionsFilter(actor)))
     .orderBy(desc(sessions.lastMessageAt), desc(sessions.createdAt))
     .limit(500);
 

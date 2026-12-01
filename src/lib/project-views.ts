@@ -1,3 +1,4 @@
+import { visibleConflictsFilter } from '@/lib/conflict-access';
 import { and, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { db } from './db';
 import { messages, projects, sessions } from './schema';
@@ -53,9 +54,7 @@ export async function projectDetailFor(actor: UiActor, projectId: string) {
     .orderBy(sql`${sessions.lastMessageAt} DESC NULLS LAST`, desc(sessions.createdAt))
     .limit(2000);
   const workspaces = await projectWorkspacesFor([projectId]);
-  const conflicts = actor.isAdmin
-    ? await listConflicts({ status: 'open', entityIds: [projectId, ...sessionRows.map((s) => s.id)] })
-    : [];
+  const conflicts = await listConflicts({ status: 'open', visibility: visibleConflictsFilter(actor), entityIds: [projectId, ...sessionRows.map((s) => s.id)] });
   return {
     project: { ...projectJson(row), aliases: await aliasesFor(projectId) },
     workspaces: workspaces.map(workspaceJson),

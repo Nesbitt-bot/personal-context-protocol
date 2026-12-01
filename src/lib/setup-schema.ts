@@ -354,6 +354,11 @@ export const PRIORITY_OPTIONAL_SCHEMA_STATEMENTS = [
   'ALTER TABLE tasks ALTER COLUMN priority SET DEFAULT NULL',
 ];
 
+export const BOARD_OWNERSHIP_STATEMENTS = [
+  'ALTER TABLE tasks ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES users(id) ON DELETE SET NULL',
+  'ALTER TABLE topics ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES users(id) ON DELETE SET NULL',
+];
+
 export const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS app_instance (
     id text PRIMARY KEY DEFAULT 'instance_1',
@@ -514,6 +519,7 @@ export const SCHEMA_STATEMENTS = [
   ...ACCESS_CODE_SCHEMA_STATEMENTS,
   ...SESSION_TASK_TOPIC_INVARIANT_STATEMENTS,
   ...PRIORITY_OPTIONAL_SCHEMA_STATEMENTS,
+  ...BOARD_OWNERSHIP_STATEMENTS,
   `CREATE TABLE IF NOT EXISTS import_compaction_receipts (
   session_id text NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   ordinal integer NOT NULL,
@@ -698,7 +704,7 @@ async function applySchema() {
 
   await db.execute(sql`
     INSERT INTO schema_migrations (version, checksum)
-    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture')
+    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items')
     ON CONFLICT (version) DO NOTHING
   `);
 }

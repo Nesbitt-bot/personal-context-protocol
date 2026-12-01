@@ -1,3 +1,4 @@
+import { visibleTasksFilter } from '@/lib/board-access';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { os } from '../../search/client';
 import { db } from './db';
@@ -36,7 +37,7 @@ async function candidateWords(prefix: string, scope: SearchScope, actor: UiActor
       (select string_agg(${projectAliases.aliasKey}, ' ') from ${projectAliases} where ${eq(projectAliases.projectId, projects.id)})) as body
       from ${projects} where ${visibleProjectsFilter(actor) ?? sql`true`}`);
   }
-  if ((scope === 'all' || scope === 'tasks') && actor.isAdmin) fields.push(sql`select ${tasks.title} as body from ${tasks}`);
+  if (scope === 'all' || scope === 'tasks') fields.push(sql`select ${tasks.title} as body from ${tasks} where ${visibleTasksFilter(actor) ?? sql`true`}`);
   if (sessionIds.length) {
     const visible = and(inArray(sessions.id, sessionIds), visibleSessionsFilter(actor));
     fields.push(sql`select piece.body from ${sessions} cross join lateral (
@@ -59,8 +60,8 @@ async function candidateWords(prefix: string, scope: SearchScope, actor: UiActor
 async function suggestionCounts(queries: string[], scope: SearchScope, actor: UiActor, allowed: string[]) {
   const projectCount = scope === 'projects' || scope === 'all' ? sql`(select count(*) from ${projects}
     where ${and(visibleProjectsFilter(actor), projectTagMatch(sql`s.q`))})` : sql`0`;
-  const taskCount = actor.isAdmin && (scope === 'tasks' || scope === 'all') ? sql`(select count(*) from ${tasks}
-    where ${taskNameMatch(sql`s.q`)})` : sql`0`;
+  const taskCount = (scope === 'tasks' || scope === 'all') ? sql`(select count(*) from ${tasks}
+    where ${and(visibleTasksFilter(actor), taskNameMatch(sql`s.q`))})` : sql`0`;
   const [rows, sessionCounts] = await Promise.all([
     db.execute<{ q: string; n: number }>(sql`select s.q, (${projectCount} + ${taskCount})::int as n
       from (values ${sql.join(queries.map(q => sql`(${q}::text)`), sql`,`)}) as s(q)`),
@@ -76,7 +77,7 @@ async function suggestionCounts(queries: string[], scope: SearchScope, actor: Ui
 
 export async function searchSuggestions(q: string, scope: SearchScope, actor: UiActor) {
   const parts = completionPrefix(q);
-  if (!parts || (scope === 'tasks' && !actor.isAdmin)) return [];
+  if (!parts) return [];
   const allowed = scope === 'sessions' || scope === 'all' ? (await db.select({ id: sessions.id }).from(sessions)
     .where(visibleSessionsFilter(actor))).map(s => s.id) : [];
   const ids = await prefixSessions(parts.prefix, allowed);

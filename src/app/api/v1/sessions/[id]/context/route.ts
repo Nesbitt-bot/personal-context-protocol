@@ -1,9 +1,10 @@
+import { authorizeSession } from '@/lib/session-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { sessions } from '@/lib/schema';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
-import { validationError } from '@/lib/project-access';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
+import { authorizeProject, validationError } from '@/lib/project-access';
 import { uiSessionContextSchema } from '@/lib/project-validations';
 import { applySessionContext } from '@/lib/sync-store';
 import { readClock } from '@/lib/sync-policy';
@@ -21,10 +22,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeSession(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
     const parsed = uiSessionContextSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return validationError(consequence, 'session administration / context validation', parsed.error.errors);
+    if (parsed.data.project_id) {
+      const denied = await authorizeProject(auth.actor, parsed.data.project_id, consequence);
+      if (denied) return authErrorResponse(denied);
+    }
     const [row] = await db.select({ clock: sessions.syncClockJson }).from(sessions).where(eq(sessions.id, params.id)).limit(1);
     if (!row) return NextResponse.json({ error: `${consequence}: session administration / session lookup - session not found`, code: 'NOT_FOUND' }, { status: 404 });
     const base: Record<string, Date> = {};

@@ -1,5 +1,6 @@
+import { authorizeTaskWrite } from '@/lib/board-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { logError } from '@/lib/logging';
 import { addTaskResource } from '@/lib/task-store';
 import { addTaskResourceSchema } from '@/lib/task-validations';
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeTaskWrite(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
     const parsed = addTaskResourceSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {

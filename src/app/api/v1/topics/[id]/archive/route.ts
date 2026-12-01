@@ -1,5 +1,6 @@
+import { authorizeTopic } from '@/lib/board-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { events, messages, sessions, topics } from '@/lib/schema';
 import { createId } from '@/lib/auth';
@@ -18,7 +19,7 @@ export async function POST(
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to archive topic');
+    const denied = await authorizeTopic(authResult.actor, params.id, 'Unable to archive topic', true);
     if (denied) return authErrorResponse(denied);
 
     const [existing] = await db.select().from(topics).where(eq(topics.id, params.id));
@@ -55,7 +56,7 @@ export async function DELETE(
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to delete topic');
+    const denied = await authorizeTopic(authResult.actor, params.id, 'Unable to delete topic', true);
     if (denied) return authErrorResponse(denied);
 
     const [existing] = await db.select().from(topics).where(eq(topics.id, params.id));

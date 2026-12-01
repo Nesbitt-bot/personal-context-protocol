@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { projects } from '@/lib/schema';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
-import { validationError } from '@/lib/project-access';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
+import { authorizeProjectWrite, validationError } from '@/lib/project-access';
 import { workspaceSchema } from '@/lib/project-validations';
 import { upsertWorkspace, workspaceJson } from '@/lib/project-store';
 import { logError } from '@/lib/logging';
@@ -16,7 +16,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeProjectWrite(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
     const parsed = workspaceSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return validationError(consequence, 'project administration / workspace validation', parsed.error.errors);

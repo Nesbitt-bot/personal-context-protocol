@@ -1,3 +1,4 @@
+import { visibleTasksFilter } from '@/lib/board-access';
 import { and, asc, count, eq, ilike, inArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { db } from './db';
 import { compactions, messages, projectAliases, projects, sessions, tasks } from './schema';
@@ -17,7 +18,7 @@ function literalLike(q: string | SQL) {
 function aliasMatch(q: string | SQL) {
   return and(eq(projectAliases.projectId, projects.id), ilike(projectAliases.aliasKey, literalLike(q)));
 }
-/** Match predicates only: callers must apply the project ACL / task admin gate. */
+/** Match predicates only: callers must apply the project and task visibility filters. */
 export function projectTagMatch(q: string | SQL) {
   const pattern = literalLike(q);
   return or(ilike(projects.displayName, pattern), ilike(projects.canonicalKey, pattern),
@@ -44,8 +45,7 @@ export async function searchProjectTags(q: string, actor: UiActor, includeHits =
 }
 
 export async function searchTaskNames(q: string, actor: UiActor, includeHits = true) {
-  if (!actor.isAdmin) throw new Error('Task search requires admin access');
-  const where = taskNameMatch(q);
+  const where = and(visibleTasksFilter(actor), taskNameMatch(q));
   if (!includeHits) {
     const [row] = await db.select({ total: count() }).from(tasks).where(where);
     return { total: row.total, hits: undefined };

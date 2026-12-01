@@ -1,5 +1,7 @@
+import { authorizeSession } from '@/lib/session-access';
+import { authorizeTaskWrite } from '@/lib/board-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { logError } from '@/lib/logging';
 import { unlinkTaskSession } from '@/lib/task-store';
 
@@ -11,8 +13,10 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeTaskWrite(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
+    const sessionError = await authorizeSession(auth.actor, params.sessionId, consequence);
+    if (sessionError) return authErrorResponse(sessionError);
     const session = await unlinkTaskSession(params.id, params.sessionId, `human:${auth.actor.userId}`);
     if (!session) return NextResponse.json({ error: `${consequence}: task administration / session lookup - session not linked to this task`, code: 'NOT_FOUND' }, { status: 404 });
     return NextResponse.json({ success: true, session_id: session.id, task_id: session.taskId });

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, max } from 'drizzle-orm';
+import { and, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { db } from './db';
 import { events, projects, sessions, taskBoards, taskProjects, taskResources, tasks, topics } from './schema';
 import { createId } from './auth';
@@ -8,7 +8,7 @@ import { generateUniqueTitle } from './naming';
  * Sprint-board writes (migration 017). Tasks are units of work inside a
  * category (folder/topic); projects stay pure repo tags linked many-to-many
  * with at most one primary; sessions attach to a single task. All mutations
- * are human/admin-only and audit through the events ledger.
+ * are human-authenticated and audit through the events ledger.
  */
 
 export type TaskRow = typeof tasks.$inferSelect;
@@ -32,26 +32,29 @@ async function audit(tx: Tx, action: string, actor: string, details: Record<stri
   await tx.insert(events).values({ id: createId('evt'), action, actor, detailsJson: details, createdAt: now });
 }
 
-/** The single board row, created on first read if absent. */
-export async function ensureBoard(now = new Date()) {
-  const [row] = await db.select().from(taskBoards).where(eq(taskBoards.id, BOARD_ID)).limit(1);
+/** Keep a member's board name with their workspace. Preserve the original board for administrators. */
+export function boardIdFor(actor: import('./ui-auth').UiActor) {
+  return actor.isAdmin ? BOARD_ID : `board:${actor.userId}`;
+}
+export async function ensureBoard(boardId: string, now = new Date()) {
+  const [row] = await db.select().from(taskBoards).where(eq(taskBoards.id, boardId)).limit(1);
   if (row) return row;
   const [inserted] = await db
     .insert(taskBoards)
-    .values({ id: BOARD_ID, name: DEFAULT_BOARD_NAME, createdAt: now, updatedAt: now })
+    .values({ id: boardId, name: DEFAULT_BOARD_NAME, createdAt: now, updatedAt: now })
     .onConflictDoNothing({ target: taskBoards.id })
     .returning();
   if (inserted) return inserted;
-  const [again] = await db.select().from(taskBoards).where(eq(taskBoards.id, BOARD_ID)).limit(1);
+  const [again] = await db.select().from(taskBoards).where(eq(taskBoards.id, boardId)).limit(1);
   return again!;
 }
 
-export async function setBoardName(name: string, actor: string, now = new Date()) {
-  await ensureBoard(now);
+export async function setBoardName(boardId: string, name: string, actor: string, now = new Date()) {
+  await ensureBoard(boardId, now);
   const [row] = await db
     .update(taskBoards)
     .set({ name, updatedAt: now })
-    .where(eq(taskBoards.id, BOARD_ID))
+    .where(eq(taskBoards.id, boardId))
     .returning();
   await db.insert(events).values({ id: createId('evt'), action: 'board.renamed', actor, detailsJson: { name }, createdAt: now });
   return row;
@@ -69,6 +72,7 @@ async function nextSiblingPosition(tx: Tx, topicId: string | null, parentId: str
 }
 
 export interface CreateTaskInput {
+  ownerUserId?: string;
   title?: string | null;
   description?: string | null;
   externalKey?: string | null;
@@ -106,6 +110,7 @@ export async function createTask(input: CreateTaskInput, actor: string, now = ne
       .values({
         id,
         parentId,
+        ownerUserId: input.ownerUserId,
         topicId,
         title,
         description: input.description || null,
@@ -160,6 +165,11 @@ export async function updateTask(id: string, patch: UpdateTaskInput, actor: stri
   if (patch.parentId !== undefined) {
     set.parentId = patch.parentId;
     if (patch.parentId) {
+      const cycle = await db.execute(sql`with recursive ancestors(id, parent_id) as (
+        select id, parent_id from tasks where id = ${patch.parentId} union
+        select t.id, t.parent_id from tasks t join ancestors a on t.id = a.parent_id
+      ) select 1 from ancestors where id = ${id} limit 1`);
+      if (cycle.length) throw new TaskError('a task cannot be placed inside its own subtree');
       const [parent] = await db.select().from(tasks).where(eq(tasks.id, patch.parentId)).limit(1);
       if (!parent) throw new TaskError('parent task not found');
       set.topicId = parent.topicId; // inherit the new parent's category

@@ -1,5 +1,7 @@
+import { authorizeTaskReferences } from '@/lib/board-access';
+import { authorizeTaskWrite } from '@/lib/board-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { logError } from '@/lib/logging';
 import { deleteTask, TaskError, updateTask } from '@/lib/task-store';
 import { taskDetail } from '@/lib/task-views';
@@ -14,9 +16,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
-    if (denied) return authErrorResponse(denied);
-    const detail = await taskDetail(params.id, resolveAppBaseUrl(request.nextUrl.origin));
+    const detail = await taskDetail(auth.actor, params.id, resolveAppBaseUrl(request.nextUrl.origin));
     if (!detail) return NextResponse.json({ error: `${consequence}: task administration / task lookup - task not found`, code: 'NOT_FOUND' }, { status: 404 });
     return NextResponse.json(detail);
   } catch (error) {
@@ -31,12 +31,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeTaskWrite(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
     const parsed = updateTaskSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: `${consequence}: task administration / request validation - invalid request body`, code: 'VALIDATION_ERROR', details: parsed.error.errors }, { status: 400 });
     }
+    const refError = await authorizeTaskReferences(auth.actor, parsed.data, consequence);
+    if (refError) return authErrorResponse(refError);
     const body = parsed.data;
     const task = await updateTask(params.id, {
       title: body.title,
@@ -66,7 +68,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeTaskWrite(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
     const task = await deleteTask(params.id, `human:${auth.actor.userId}`);
     if (!task) return NextResponse.json({ error: `${consequence}: task administration / task lookup - task not found`, code: 'NOT_FOUND' }, { status: 404 });

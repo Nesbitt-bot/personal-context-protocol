@@ -12,8 +12,8 @@ import type { UiActor, UiAuthError } from './ui-auth';
  *
  * Web UI (mirrors topics): admins see every project; other users see projects
  * they own or that contain at least one session visible to them, and inside a
- * project only those sessions. Creating, editing, workspaces, conflicts and
- * merge requests are admin-only.
+ * project only those sessions. Members can create projects, edit their own projects and
+ * workspaces, and review conflicts on their projects or accessible sessions.
  *
  * Agents and plugins: a global-scope scoped token. Reads need `read_all` or
  * `manage_projects`; every write needs `manage_projects`. Never the admin
@@ -37,6 +37,12 @@ export async function authorizeProject(actor: UiActor, projectId: string, conseq
   const [visible] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), filter)).limit(1);
   if (visible) return null;
   return { error: `${consequence}: web UI authorization / project visibility check - this project is not owned by you and has none of your sessions`, code: 'FORBIDDEN', status: 403 };
+}
+
+export async function authorizeProjectWrite(actor: UiActor, id: string, consequence: string): Promise<UiAuthError | null> {
+  if (actor.isAdmin) return null;
+  const [row] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id,id), eq(projects.ownerUserId,actor.userId))).limit(1);
+  return row ? null : { status: 403, code: 'FORBIDDEN', error: `${consequence}: project authorization - only the owner can change this project` };
 }
 
 export type ProjectTokenResult = { token: ResolvedScopedToken; actor: string } | { response: NextResponse };

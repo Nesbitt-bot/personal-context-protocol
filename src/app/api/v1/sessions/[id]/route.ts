@@ -1,5 +1,6 @@
+import { authorizeTaskWrite, authorizeTopic } from '@/lib/board-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { authorizeSession, isValidPrincipal } from '@/lib/session-access';
 import { ownerForPrincipal } from '@/lib/claims';
 import { db } from '@/lib/db';
@@ -80,8 +81,16 @@ export async function PATCH(
 
     const { title, topic_id, archived, public: isPublic, mode, principal, class: sessionClass } = validation.data;
 
-    if (!authResult.actor.isAdmin && (topic_id !== undefined || principal !== undefined || sessionClass !== undefined)) {
-      return NextResponse.json({ error: 'Unable to update session: web UI authorization / admin field check - only admins can change topic, principal or class', code: 'FORBIDDEN' }, { status: 403 });
+    if (topic_id !== undefined && existing.taskId && topic_id !== existing.topicId) {
+      const denied = await authorizeTaskWrite(authResult.actor, existing.taskId, 'Unable to move session');
+      if (denied) return authErrorResponse(denied);
+    }
+    if (topic_id) {
+      const denied = await authorizeTopic(authResult.actor,topic_id,'Unable to move session');
+      if (denied) return authErrorResponse(denied);
+    }
+    if (!authResult.actor.isAdmin && (principal !== undefined || sessionClass !== undefined)) {
+      return NextResponse.json({ error: 'Unable to update session: web UI authorization / admin field check - only admins can change the principal or class', code: 'FORBIDDEN' }, { status: 403 });
     }
     if (principal !== undefined && principal !== null && !isValidPrincipal(principal)) {
       return NextResponse.json({ error: 'Unable to update session: session administration / principal validation - principal must look like platform:id (e.g. telegram:123)', code: 'VALIDATION_ERROR' }, { status: 400 });
@@ -144,7 +153,7 @@ export async function DELETE(
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to delete session');
+    const denied = await authorizeSession(authResult.actor, params.id, 'Unable to delete session');
     if (denied) return authErrorResponse(denied);
 
     const [existing] = await db.select({ id: sessions.id, title: sessions.title }).from(sessions).where(eq(sessions.id, params.id));

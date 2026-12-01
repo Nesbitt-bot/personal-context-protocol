@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { projects } from '@/lib/schema';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
-import { authorizeProject, validationError } from '@/lib/project-access';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
+import { authorizeProject, authorizeProjectWrite, validationError } from '@/lib/project-access';
 import { updateProjectSchema } from '@/lib/project-validations';
 import { ensureProject, projectJson } from '@/lib/project-store';
 import { projectDetailFor } from '@/lib/project-views';
@@ -41,7 +41,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeProjectWrite(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
     const parsed = updateProjectSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return validationError(consequence, 'project administration / request validation', parsed.error.errors);
@@ -63,8 +63,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     }
     let extended = null;
     if (body.add_git_remotes?.length || body.add_aliases?.length) {
-      const result = await ensureProject({ canonicalKey: row.canonicalKey, remotes: body.add_git_remotes, aliases: body.add_aliases }, actor, now);
-      extended = { remotes_added: result.remotesAdded, aliases_added: result.aliasesAdded, alias_conflicts: result.aliasConflicts };
+      const result = await ensureProject({ restrictToOwner: auth.actor.isAdmin ? undefined : auth.actor.userId, canonicalKey: row.canonicalKey, remotes: body.add_git_remotes, aliases: body.add_aliases }, actor, now);
+      extended = { remotes_added: result.remotesAdded, aliases_added: result.aliasesAdded, alias_conflicts: auth.actor.isAdmin ? result.aliasConflicts : [] };
     }
     const [fresh] = await db.select().from(projects).where(eq(projects.id, row.id)).limit(1);
     return NextResponse.json({ project: projectJson(fresh), fields, extended });

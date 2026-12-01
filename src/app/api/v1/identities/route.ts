@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { desc, eq } from 'drizzle-orm';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
+import { and, desc, eq } from 'drizzle-orm';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { events, identities, users } from '@/lib/schema';
 import { createId } from '@/lib/auth';
@@ -37,12 +37,10 @@ export async function DELETE(request: NextRequest) {
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, 'Unable to unlink identity');
-    if (denied) return authErrorResponse(denied);
 
     const body = await request.json().catch(() => ({}));
     const principal = typeof body?.principal === 'string' ? body.principal : '';
-    const removed = await db.delete(identities).where(eq(identities.principal, principal)).returning({ userId: identities.userId });
+    const removed = await db.delete(identities).where(and(eq(identities.principal, principal), auth.actor.isAdmin ? undefined : eq(identities.userId,auth.actor.userId))).returning({ userId: identities.userId });
     if (removed.length === 0) {
       return NextResponse.json({ error: 'Unable to unlink identity: identity administration / identity lookup - principal is not linked', code: 'NOT_FOUND' }, { status: 404 });
     }

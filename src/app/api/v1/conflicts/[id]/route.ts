@@ -1,5 +1,6 @@
+import { authorizeConflict } from '@/lib/conflict-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { validationError } from '@/lib/project-access';
 import { conflictStatusSchema } from '@/lib/project-validations';
 import { conflictJson, setConflictStatus } from '@/lib/sync-store';
@@ -7,13 +8,13 @@ import { logError } from '@/lib/logging';
 
 export const dynamic = 'force-dynamic';
 
-/** Mark an open conflict reviewed: `resolved` (the kept value is right) or `dismissed`. Admin only. */
+/** Mark an open conflict reviewed: `resolved` (the kept value is right) or `dismissed`. */
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   const consequence = 'Unable to update sync conflict';
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeConflict(auth.actor,params.id,consequence);
     if (denied) return authErrorResponse(denied);
     const parsed = conflictStatusSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return validationError(consequence, 'sync conflicts / request validation', parsed.error.errors);

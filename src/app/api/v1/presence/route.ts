@@ -1,3 +1,4 @@
+import { visibleTasksFilter } from '@/lib/board-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq, ne } from 'drizzle-orm';
 import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
@@ -20,10 +21,9 @@ export async function GET(request: NextRequest) {
     .from(sessionPresence)
     .innerJoin(sessions, eq(sessions.id, sessionPresence.sessionId))
     .where(and(visibleSessionsFilter(auth.actor), ne(sessionPresence.state, 'closed')));
-  // The task board is admin-only. Never disclose its hierarchy to members.
   const parents =
-    rows.length && auth.actor.isAdmin
-      ? await db.select({ id: tasks.id, parentId: tasks.parentId }).from(tasks)
+    rows.length
+      ? await db.select({ id: tasks.id, parentId: tasks.parentId }).from(tasks).where(visibleTasksFilter(auth.actor))
       : [];
   return NextResponse.json(presenceLights(rows, parents, Date.now()), {
     headers: { 'Cache-Control': 'private, no-store' },

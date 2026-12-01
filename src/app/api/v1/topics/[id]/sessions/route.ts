@@ -1,5 +1,6 @@
+import { authorizeTopic } from '@/lib/board-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { topics, sessions, events } from '@/lib/schema';
 import { createId } from '@/lib/auth';
@@ -25,6 +26,8 @@ export async function GET(
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
 
+    const denied = await authorizeTopic(authResult.actor, params.id, 'Unable to list sessions');
+    if (denied) return authErrorResponse(denied);
     const [topic] = await db.select().from(topics).where(eq(topics.id, params.id));
 
     if (!topic) {
@@ -75,7 +78,7 @@ export async function POST(
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to create session in topic');
+    const denied = await authorizeTopic(authResult.actor, params.id, 'Unable to create session in topic');
     if (denied) return authErrorResponse(denied);
 
     const body = await request.json();
@@ -112,6 +115,8 @@ export async function POST(
     
     await db.insert(sessions).values({
       id: sessionId,
+      ownerUserId: authResult.actor.kind === 'user' ? authResult.actor.userId : null,
+      sessionClass: authResult.actor.kind === 'user' ? 'trusted' : 'unattributed',
       topicId: params.id,
       title,
       archived: false,

@@ -26,7 +26,10 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type ProjectRow = typeof projects.$inferSelect;
 export type WorkspaceRow = typeof projectWorkspaces.$inferSelect;
 
+export class ProjectOwnerConflict extends Error {}
+
 export interface EnsureProjectInput {
+  restrictToOwner?: string;
   canonicalKey?: string | null;
   displayName?: string | null;
   description?: string | null;
@@ -89,7 +92,7 @@ export async function ensureProject(input: EnsureProjectInput, actor: string, no
   return db.transaction(async (tx) => {
     // Input aliases are claims to add, not lookup keys: matching on them could
     // silently fold two projects together.
-    let project = await findProject({ keys: [canonicalKey], remotes }, tx);
+    let project = await findProject({ keys: [canonicalKey] }, tx) ?? await findProject({ remotes }, tx);
     let created = false;
     if (!project) {
       const displayName = (input.displayName || '').trim() || (remotes[0] ? directoryBasename(remotes[0]) : canonicalKey.replace(/^(git|name):/, ''));
@@ -118,6 +121,7 @@ export async function ensureProject(input: EnsureProjectInput, actor: string, no
       }
     }
 
+    if (input.restrictToOwner && project.ownerUserId !== input.restrictToOwner) throw new ProjectOwnerConflict();
     const existing = remotesOf(project);
     const merged = mergeRemotes(existing, remotes);
     const remotesAdded = merged.filter((r) => !existing.some((e) => e.toLowerCase() === r.toLowerCase()));

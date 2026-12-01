@@ -1,3 +1,4 @@
+import { authorizeTopic } from '@/lib/board-access';
 import { NextResponse, NextRequest } from 'next/server';
 import { authenticateUi } from '@/lib/ui-auth';
 import { visibleSessionsFilter } from '@/lib/session-access';
@@ -84,13 +85,9 @@ export async function POST(request: NextRequest) {
 
     const topicId = validation.data.topic_id ?? null;
     const actor = authResult.actor;
-    // Topics are admin-managed folders; other users create uncategorized
-    // sessions that they own.
-    if (topicId && !actor.isAdmin) {
-      return NextResponse.json(
-        { error: 'Unable to create session: web UI authorization / topic check - only admins can file sessions under a topic; omit topic_id', code: 'FORBIDDEN' },
-        { status: 403 },
-      );
+    if (topicId) {
+      const denied = await authorizeTopic(actor, topicId, 'Unable to create session');
+      if (denied) return NextResponse.json(denied, { status: denied.status });
     }
     const ownerUserId = actor.kind === 'user' ? actor.userId : null;
 

@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server';
 import { sql } from 'drizzle-orm';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { APP_VERSION } from '@/lib/version';
 import { logError } from '@/lib/logging';
@@ -28,13 +28,11 @@ export async function GET(request: NextRequest) {
     if ('error' in auth) {
       return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
     }
-    const denied = requireAdmin(auth.actor, 'Unable to load diagnostics');
-    if (denied) return authErrorResponse(denied);
 
     // Each probe is isolated: a database that is down must still yield a
     // report saying so, rather than a 500 that says nothing.
     const database = await probeDatabase();
-    const counts = database.ok ? await probeCounts() : null;
+    const counts = database.ok && auth.actor.isAdmin ? await probeCounts() : null;
     const migrations = database.ok ? await probeMigrations() : [];
 
     return NextResponse.json({
@@ -47,10 +45,10 @@ export async function GET(request: NextRequest) {
         runtime: `node ${process.version}`,
         environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? 'unknown',
       },
-      database,
+      database: auth.actor.isAdmin ? database : { ...database, error: database.ok ? null : 'Database unavailable' },
       counts,
       migrations,
-      config: validateRuntimeConfig(process.env).issues,
+      config: auth.actor.isAdmin ? validateRuntimeConfig(process.env).issues : [],
       features: featureReport(migrations.map((row) => row.version)),
     });
   } catch (error) {

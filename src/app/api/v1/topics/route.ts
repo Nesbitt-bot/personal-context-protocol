@@ -1,5 +1,6 @@
+import { visibleTopicsFilter } from '@/lib/board-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { topics, sessions, events } from '@/lib/schema';
 import { createId } from '@/lib/auth';
@@ -24,12 +25,7 @@ export async function GET(request: NextRequest) {
     // Non-admins only see topics that contain a session visible to them, and
     // counts only include those sessions.
     const visible = visibleSessionsFilter(authResult.actor);
-    const allTopics = visible
-      ? await db.select().from(topics).where(inArray(
-        topics.id,
-        db.select({ id: sql<string>`${sessions.topicId}` }).from(sessions).where(visible),
-      )).orderBy(topics.createdAt)
-      : await db.select().from(topics).orderBy(topics.createdAt);
+    const allTopics = await db.select().from(topics).where(visibleTopicsFilter(authResult.actor)).orderBy(topics.createdAt);
 
     // Add session count to each topic
     const topicsWithCount = await Promise.all(
@@ -64,8 +60,6 @@ export async function POST(request: NextRequest) {
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to create topic');
-    if (denied) return authErrorResponse(denied);
 
     const body = await request.json();
     const validation = createTopicSchema.safeParse(body);
@@ -96,6 +90,7 @@ export async function POST(request: NextRequest) {
     
     await db.insert(topics).values({
       id: topicId,
+      ownerUserId: authResult.actor.kind === 'user' ? authResult.actor.userId : null,
       title,
       description: description || null,
       archived: false,

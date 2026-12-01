@@ -1,5 +1,6 @@
+import { authorizeSession } from '@/lib/session-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { messages, events } from '@/lib/schema';
 import { createId } from '@/lib/auth';
@@ -24,7 +25,7 @@ export async function POST(
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to delete messages');
+    const denied = await authorizeSession(authResult.actor, params.id, 'Unable to delete messages');
     if (denied) return authErrorResponse(denied);
 
     const body = await request.json().catch(() => ({}));

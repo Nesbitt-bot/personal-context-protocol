@@ -1,6 +1,7 @@
+import { authorizeSession, visibleSessionsFilter } from '@/lib/session-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { eq } from 'drizzle-orm';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { and, inArray, eq } from 'drizzle-orm';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { scopedTokens, topics, sessions, events } from '@/lib/schema';
 import { createId, generateToken, generateSalt, hashToken } from '@/lib/auth';
@@ -9,6 +10,11 @@ import { createScopedTokenSchema, manageScopedTokenSchema } from '@/lib/validati
 import { DEFAULT_EXPIRATION, resolveExpiresAt, tokenStatus } from '@/lib/token-expiration';
 import { normalizePermissions } from '@/lib/scoped-token';
 import type { TokenScope } from '@/lib/scoped-token';
+
+function tokenVisibility(actor: import('@/lib/ui-auth').UiActor) {
+  if (actor.isAdmin) return undefined;
+  return and(eq(scopedTokens.scope,'session'),inArray(scopedTokens.sessionId, db.select({id:sessions.id}).from(sessions).where(visibleSessionsFilter(actor))));
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -19,10 +25,8 @@ export async function GET(request: NextRequest) {
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to manage scoped tokens');
-    if (denied) return authErrorResponse(denied);
 
-    const rows = await db.select().from(scopedTokens).orderBy(scopedTokens.createdAt);
+    const rows = await db.select().from(scopedTokens).where(tokenVisibility(authResult.actor)).orderBy(scopedTokens.createdAt);
     const now = new Date();
     const tokens = rows.map((row) => ({
       id: row.id,
@@ -59,8 +63,6 @@ export async function POST(request: NextRequest) {
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to manage scoped tokens');
-    if (denied) return authErrorResponse(denied);
 
     const body = await request.json().catch(() => ({}));
     const validation = createScopedTokenSchema.safeParse(body);
@@ -72,6 +74,11 @@ export async function POST(request: NextRequest) {
     }
 
     const { name, scope, folder_id, session_id, permissions } = validation.data;
+    if (!authResult.actor.isAdmin) {
+      if (scope !== 'session' || !session_id) return NextResponse.json({ error: 'Unable to issue token: credential scope exceeds your session access', code: 'FORBIDDEN' }, { status: 403 });
+      const denied = await authorizeSession(authResult.actor, session_id, 'Unable to issue token');
+      if (denied) return authErrorResponse(denied);
+    }
     const expiresIn = validation.data.expires_in || DEFAULT_EXPIRATION;
 
     if (scope === 'folder') {
@@ -156,8 +163,6 @@ export async function PATCH(request: NextRequest) {
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to manage scoped tokens');
-    if (denied) return authErrorResponse(denied);
 
     const body = await request.json().catch(() => ({}));
     const validation = manageScopedTokenSchema.safeParse(body);
@@ -168,7 +173,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const [token] = await db.select().from(scopedTokens).where(eq(scopedTokens.id, validation.data.token_id));
+    const [token] = await db.select().from(scopedTokens).where(and(eq(scopedTokens.id, validation.data.token_id),tokenVisibility(authResult.actor)));
     if (!token) {
       return NextResponse.json({ error: 'Unable to update scoped token: scoped token administration / token lookup - token not found', code: 'NOT_FOUND' }, { status: 404 });
     }
@@ -212,8 +217,6 @@ export async function DELETE(request: NextRequest) {
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to manage scoped tokens');
-    if (denied) return authErrorResponse(denied);
 
     const body = await request.json().catch(() => ({}));
     const tokenId = typeof body.token_id === 'string' ? body.token_id.trim() : '';
@@ -221,7 +224,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Unable to delete scoped token: scoped token administration / token_id validation - token_id is required', code: 'VALIDATION_ERROR' }, { status: 400 });
     }
 
-    const [token] = await db.select().from(scopedTokens).where(eq(scopedTokens.id, tokenId));
+    const [token] = await db.select().from(scopedTokens).where(and(eq(scopedTokens.id, tokenId),tokenVisibility(authResult.actor)));
     if (!token) {
       return NextResponse.json({ error: 'Unable to delete scoped token: scoped token administration / token lookup - token not found', code: 'NOT_FOUND' }, { status: 404 });
     }

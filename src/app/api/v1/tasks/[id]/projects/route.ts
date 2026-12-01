@@ -1,5 +1,7 @@
+import { authorizeTaskReferences } from '@/lib/board-access';
+import { authorizeTaskWrite } from '@/lib/board-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { logError } from '@/lib/logging';
 import { setTaskProjects, TaskError } from '@/lib/task-store';
 import { setTaskProjectsSchema } from '@/lib/task-validations';
@@ -12,12 +14,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
+    const denied = await authorizeTaskWrite(auth.actor, params.id, consequence);
     if (denied) return authErrorResponse(denied);
     const parsed = setTaskProjectsSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: `${consequence}: task administration / request validation - invalid request body`, code: 'VALIDATION_ERROR', details: parsed.error.errors }, { status: 400 });
     }
+    const refError = await authorizeTaskReferences(auth.actor, parsed.data, consequence);
+    if (refError) return authErrorResponse(refError);
     const projectIds = await setTaskProjects(params.id, parsed.data.project_ids, parsed.data.primary_project_id ?? null, `human:${auth.actor.userId}`);
     return NextResponse.json({ success: true, project_ids: projectIds });
   } catch (error) {

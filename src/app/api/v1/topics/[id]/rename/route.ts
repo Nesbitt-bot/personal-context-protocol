@@ -1,5 +1,6 @@
+import { authorizeTopic } from '@/lib/board-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { topics, events } from '@/lib/schema';
 import { renameTopicSchema } from '@/lib/validations';
@@ -21,7 +22,7 @@ export async function POST(
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to rename topic');
+    const denied = await authorizeTopic(authResult.actor, params.id, 'Unable to rename topic', true);
     if (denied) return authErrorResponse(denied);
 
     const body = await request.json();

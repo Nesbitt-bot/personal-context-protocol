@@ -1,5 +1,6 @@
+import { visibleConflictsFilter } from '@/lib/conflict-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateUi, authErrorResponse, requireAdmin } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { conflictJson, listConflicts } from '@/lib/sync-store';
 import { logError } from '@/lib/logging';
 
@@ -11,13 +12,11 @@ export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const denied = requireAdmin(auth.actor, consequence);
-    if (denied) return authErrorResponse(denied);
     const status = request.nextUrl.searchParams.get('status') || 'open';
     if (!['open', 'resolved', 'dismissed'].includes(status)) {
       return NextResponse.json({ error: `${consequence}: sync conflicts / query validation - status must be open, resolved or dismissed`, code: 'VALIDATION_ERROR' }, { status: 400 });
     }
-    const rows = await listConflicts({ status });
+    const rows = await listConflicts({ status, visibility: visibleConflictsFilter(auth.actor) });
     return NextResponse.json({ conflicts: rows.map(conflictJson) });
   } catch (error) {
     logError({ consequence, moduleProcess: 'sync conflicts / list', cause: 'conflict query failed', error });

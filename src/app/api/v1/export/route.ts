@@ -1,9 +1,11 @@
+import { visibleSessionsFilter } from '@/lib/session-access';
+import { visibleTopicsFilter } from '@/lib/board-access';
 import { NextResponse, NextRequest } from 'next/server';
-import { authenticateUi, requireAdmin, authErrorResponse } from '@/lib/ui-auth';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { db } from '@/lib/db';
 import { sessions, topics, messages, sessionTokens, events, uiAuth, appInstance } from '@/lib/schema';
 import { logError } from '@/lib/logging';
-import { eq } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,14 +18,14 @@ export async function GET(request: NextRequest) {
     if ('error' in authResult) {
       return NextResponse.json({ error: authResult.error, code: authResult.code }, { status: authResult.status });
     }
-    const denied = requireAdmin(authResult.actor, 'Unable to export data');
-    if (denied) return authErrorResponse(denied);
 
-    // Export all data
+    const actor = authResult.actor;
+    const visible = visibleSessionsFilter(actor);
+    const ids = db.select({id:sessions.id}).from(sessions).where(visible);
     const instance = await db.select().from(appInstance);
-    const allTopics = await db.select().from(topics);
-    const allSessions = await db.select().from(sessions);
-    const allMessages = await db.select().from(messages);
+    const allTopics = await db.select().from(topics).where(visibleTopicsFilter(actor));
+    const allSessions = await db.select().from(sessions).where(visible);
+    const allMessages = await db.select().from(messages).where(visible && inArray(messages.sessionId,ids));
     const allTokens = await db.select({ 
       id: sessionTokens.id, 
       sessionId: sessionTokens.sessionId, 
@@ -33,8 +35,8 @@ export async function GET(request: NextRequest) {
       createdAt: sessionTokens.createdAt,
       expiresAt: sessionTokens.expiresAt,
       lastUsedAt: sessionTokens.lastUsedAt
-    }).from(sessionTokens);
-    const allEvents = await db.select().from(events);
+    }).from(sessionTokens).where(visible && inArray(sessionTokens.sessionId,ids));
+    const allEvents = await db.select().from(events).where(visible && inArray(events.sessionId,ids));
 
     return NextResponse.json({
       export_version: '0.1',
