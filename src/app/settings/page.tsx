@@ -24,9 +24,9 @@ export default function SettingsPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  // Settings are admin-only; the panel loads once the admin check passed.
+  // Recovery credential settings apply only to the break-glass login.
   const [signedIn, setSignedIn] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [showRecoverySettings, setShowRecoverySettings] = useState(false);
 
   useEffect(() => {
     fetchSignedInUser().then((user) => {
@@ -35,7 +35,7 @@ export default function SettingsPage() {
         return;
       }
       setSignedIn(true);
-      setIsAdmin(user.is_admin);
+      setShowRecoverySettings(user.method === 'break_glass');
     });
   }, [router]);
 
@@ -98,7 +98,7 @@ export default function SettingsPage() {
     <main className="min-h-screen bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
       <SiteNav />
       <section className="mx-auto max-w-3xl space-y-6 px-4 py-12 sm:px-6">
-        {isAdmin && <form className="rounded-md border border-slate-200 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900" onSubmit={updateToken}>
+        {showRecoverySettings && <form className="rounded-md border border-slate-200 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900" onSubmit={updateToken}>
           <div className="mb-5 flex items-center gap-3">
             <div className="rounded-md bg-slate-950 p-3 text-white dark:bg-sky-400 dark:text-slate-950">
               <KeyRound size={22} />
@@ -162,7 +162,7 @@ export default function SettingsPage() {
 
         {/* What this deployment is and what it has been doing. Answering
             either question previously meant probing the API by hand. */}
-        <DiagnosticsPanel enabled={isAdmin} />
+        <DiagnosticsPanel enabled={signedIn} />
 
         {signedIn && <section className="rounded-md border border-slate-200 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900">
           <h2 className="mb-2 text-lg font-semibold text-slate-950 dark:text-white">Preferences</h2>
@@ -177,7 +177,7 @@ export default function SettingsPage() {
           >
             Re-enable move-task warning
           </button>
-          {!isAdmin && <p role="status">{status}</p>}
+          {!showRecoverySettings && <p role="status">{status}</p>}
         </section>}
       </section>
     </main>

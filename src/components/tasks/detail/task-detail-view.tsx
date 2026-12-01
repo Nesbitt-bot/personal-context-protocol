@@ -9,7 +9,6 @@ import { ArrowLeft, Check, Loader2, Trash2 } from 'lucide-react';
 import { readJsonResponse } from '@/lib/http';
 import { diagnosticMessage, errorCause } from '@/lib/logging';
 import { fetchSignedInUser, uiAuthHeaders } from '@/lib/client-auth';
-import type { SignedInUser } from '@/lib/client-auth';
 import { progressLabel } from '@/lib/task-types';
 import type { TaskDetail } from '@/lib/task-types';
 import { SessionsTable } from './sessions-table';
@@ -27,7 +26,6 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
   const lights = useLights();
   const router = useRouter();
 
-  const [user, setUser] = useState<SignedInUser | null>(null);
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -55,8 +53,6 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
     fetchSignedInUser().then((u) => {
       if (cancelled) return;
       if (!u) { window.location.replace(`/login?next=${encodeURIComponent(`/tasks/${id}`)}`); return; }
-      setUser(u);
-      if (!u.is_admin) return;
       void load();
     });
     return () => { cancelled = true; };
@@ -208,7 +204,6 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
       </div>}
       {error && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">{error}</div>}
       {status && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">{status}</div>}
-      {user && !user.is_admin && <p className="text-sm text-slate-600 dark:text-slate-400">This task view is available to PCP admins.</p>}
       {!task && !error && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" /> Loading task...</p>}
       {task && detail && (
         <>

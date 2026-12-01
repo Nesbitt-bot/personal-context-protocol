@@ -66,7 +66,7 @@ function scopeLabel(t: ScopedTokenRecord) {
   return `Session · ${t.session_id}`;
 }
 
-export function ScopedTokenManager({ onClose }: { onClose: () => void }) {
+export function ScopedTokenManager({ onClose, allowGlobal }: { allowGlobal: boolean; onClose: () => void }) {
   const [folders, setFolders] = useState<FolderNode[]>([]);
   const [sessions, setSessions] = useState<SessionNode[]>([]);
   const [tokens, setTokens] = useState<ScopedTokenRecord[]>([]);
@@ -76,10 +76,10 @@ export function ScopedTokenManager({ onClose }: { onClose: () => void }) {
 
   // create form state
   const [name, setName] = useState('');
-  const [scope, setScope] = useState<Scope>('global');
+  const [scope, setScope] = useState<Scope>(allowGlobal ? 'global' : 'session');
   const [folderId, setFolderId] = useState('');
   const [sessionId, setSessionId] = useState('');
-  const [perms, setPerms] = useState<Record<string, boolean>>(defaultPermissions('global'));
+  const [perms, setPerms] = useState<Record<string, boolean>>(defaultPermissions(allowGlobal ? 'global' : 'session'));
   const [expiresIn, setExpiresIn] = useState<string>('7d');
   const [generated, setGenerated] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -219,9 +219,9 @@ export function ScopedTokenManager({ onClose }: { onClose: () => void }) {
 
             {/* scope tree */}
             <div className="mb-2 max-h-48 space-y-0.5 overflow-y-auto rounded-md border border-slate-200 p-1.5 dark:border-slate-800">
-              <button type="button" onClick={() => selectScope('global')} className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 ${scope === 'global' ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-200' : 'text-slate-700 dark:text-slate-300'}`}>
+              {allowGlobal && <button type="button" onClick={() => selectScope('global')} className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 ${scope === 'global' ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-200' : 'text-slate-700 dark:text-slate-300'}`}>
                 <Globe size={14} className="shrink-0 opacity-70" /> Global (full access)
-              </button>
+              </button>}
 
               {uncategorized.length > 0 && (
                 <div>
@@ -242,7 +242,7 @@ export function ScopedTokenManager({ onClose }: { onClose: () => void }) {
                       <button type="button" onClick={() => toggle(f.id)} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Expand">
                         <ChevronRight size={14} className={`shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
                       </button>
-                      <button type="button" onClick={() => { selectScope('folder'); setFolderId(f.id); }} className={`flex flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 ${folderActive ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-200' : 'text-slate-700 dark:text-slate-200'}`}>
+                      <button type="button" onClick={() => { if (allowGlobal) { selectScope('folder'); setFolderId(f.id); } else toggle(f.id); }} className={`flex flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 ${folderActive ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-200' : 'text-slate-700 dark:text-slate-200'}`}>
                         <Folder size={14} className="shrink-0 opacity-70" /> {f.title}
                       </button>
                     </div>

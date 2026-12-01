@@ -68,7 +68,7 @@ export function SiteNav() {
               <Icon size={16} /> {label}
             </Link>
           ))}
-          {isAdmin && (
+          {user && (
             <button className={`hidden md:inline-flex ${ENTRY}`} onClick={() => setShowTokens(true)} type="button">
               <KeyRound size={16} /> Tokens
             </button>
@@ -98,7 +98,7 @@ export function SiteNav() {
                       <Icon size={16} /> {label}
                     </Link>
                   ))}
-                  {isAdmin && (
+                  {user && (
                     <button className={MENU_ITEM} onClick={() => { menuButtonRef.current?.focus(); setMenuOpen(false); setShowTokens(true); }} type="button">
                       <KeyRound size={16} /> Tokens
                     </button>
@@ -112,7 +112,7 @@ export function SiteNav() {
           )}
         </div>
       </div>
-      {showTokens && <ScopedTokenManager onClose={() => setShowTokens(false)} />}
+      {showTokens && <ScopedTokenManager allowGlobal={isAdmin} onClose={() => setShowTokens(false)} />}
     </nav>
   );
 }

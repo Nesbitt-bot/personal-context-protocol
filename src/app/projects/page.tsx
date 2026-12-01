@@ -74,7 +74,6 @@ export default function ProjectsPage() {
         return;
       }
       setUser(u);
-      if (!u.is_admin) return;
       void load('updated', 'desc');
     })();
     return () => {
@@ -292,10 +291,6 @@ export default function ProjectsPage() {
           <p className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
             <Loader2 size={16} className="animate-spin" /> Loading board...
           </p>
-        ) : !user.is_admin ? (
-          <div className="rounded-md border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <h1 className="text-lg font-semibold">This board is available to PCP admins.</h1>
-          </div>
         ) : (
           <>
             {error && (
