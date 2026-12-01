@@ -10,7 +10,7 @@ for OpenClaw recall across the owner's connected channels.
 
 Type a keyword prefix to see suggestions and match counts; Tab moves between suggestions and Enter searches.
 The navigation search opens `/search` with separate results for project tags,
-admin-only task names, and session content. Choose a scope or include related
+visible task names, and session content. Choose a scope or include related
 sessions using local embeddings. Matching words are highlighted in titles and
 live excerpts. Project and task names come from PostgreSQL; session ranking uses
 private OpenSearch and is checked against current session visibility. See [search scopes and API](scoped-search.md) and [session search deployment](deployment-docker-compose.md).

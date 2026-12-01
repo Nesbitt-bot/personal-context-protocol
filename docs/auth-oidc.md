@@ -71,8 +71,8 @@ attach that header on their own.
 
 | Caller | Sees |
 |---|---|
-| Admin group member, or break-glass admin | Every session, topic, token and event |
-| Required-group member | Sessions they own, plus non-group sessions whose `principal` is linked to them |
+| Admin group member, or break-glass admin | Every session, topic, project, task, token and event, plus instance-level operations |
+| Required-group member | Their sessions and linked principals, plus tasks, projects, categories, search, presence, exports, events, diagnostics and session-scoped credentials within that workspace |
 | Anyone else | Nothing (`401`) |
 
 Sessions carry `owner_user_id`, `principal` (platform identity such as

@@ -543,7 +543,7 @@ Append what this round actually did below:
 ## 2026-11-23 — Scoped search results (v0.4.7)
 
 - Navigation and dashboard filter submission open a dedicated page. Project
-  tags and admin-only task names remain available if session indexing is down.
+  tags and visible task names remain available if session indexing is down.
 - Verified the authenticated search API and browser navigation, highlighting,
   filtering, refresh/back, and result links with disposable PostgreSQL 16 and
   OpenSearch 3.6. No production index, credentials or deployment was changed.
