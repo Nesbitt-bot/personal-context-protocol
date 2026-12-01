@@ -104,6 +104,9 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     routes = {
       search: await import('../src/app/api/v1/search/route'),
       suggest: await import('../src/app/api/v1/search/suggestions/route'),
+      board: await import('../src/app/api/v1/tasks/route'),
+      task: await import('../src/app/api/v1/tasks/[id]/route'),
+      link: await import('../src/app/api/v1/tasks/[id]/sessions/route'),
       scopedTokens: await import('../src/app/api/v1/tokens/route'),
       mProjects: await import('../src/app/api/v1/manager/projects/route'),
       mResolve: await import('../src/app/api/v1/manager/projects/resolve/route'),
@@ -164,7 +167,7 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     const exported = await cli.exportSessions(raw);
     expect(exported.has_projects).toBe(true);
     // Latest applied migration (schema_migrations versions sort lexically).
-    expect(exported.schema_version).toBe('024_user_picture');
+    expect(exported.schema_version).toBe('025_board_ownership');
     expect(exported.sessions.find((x: { id: string }) => x.id === 'ses_win_codex')).toEqual({ id: 'ses_win_codex', external_key: 'win-384de1b4:codex:019f', title: 'opencode:win-384de1b4:circtime [codex] deploy page', project_id: null, archived: false });
     expect(JSON.stringify(exported)).not.toContain('deploy via actions');
     // The transaction really is read-only.
@@ -337,12 +340,12 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     expect(adminDetail.body.sessions).toHaveLength(3);
     expect(adminDetail.body.conflicts.length).toBeGreaterThanOrEqual(2);
     expect(adminDetail.body.project.aliases).toEqual(['name:circtime']);
-    // Members cannot create, edit, attach or review.
-    expect((await call('projects', 'POST', { browser: aliceBrowser, body: { display_name: 'mine' } })).status).toBe(403);
+    // Creating and editing personal work does not grant write access to someone else's project.
+    expect((await call('projects', 'POST', { browser: aliceBrowser, body: { display_name: 'mine' } })).status).toBe(201);
     expect((await call('project', 'PATCH', { browser: aliceBrowser, body: { display_name: 'x' } }, { id: projectId })).status).toBe(403);
-    expect((await call('sessionContext', 'PATCH', { browser: aliceBrowser, body: { project_id: null } }, { id: 'ses_alice' })).status).toBe(403);
-    expect((await call('conflicts', 'GET', { browser: aliceBrowser })).status).toBe(403);
-    expect((await call('mergeRequest', 'POST', { browser: aliceBrowser }, { id: conflictId })).status).toBe(403);
+    expect((await call('sessionContext', 'PATCH', { browser: aliceBrowser, body: { project_id: null } }, { id: 'ses_alice' })).status).toBe(200);
+    expect((await call('conflicts', 'GET', { browser: aliceBrowser })).body.conflicts).toEqual([]);
+    expect((await call('mergeRequest', 'POST', { browser: aliceBrowser }, { id: conflictId })).status).toBe(404);
     // CSRF still applies to the new UI writes.
     expect((await call('project', 'PATCH', { browser: { ...adminBrowser, csrf: 'wrong' }, body: { display_name: 'x' } }, { id: projectId })).status).toBe(403);
   });
@@ -447,15 +450,14 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
       const { status, body } = await search('all');
       expect(status).toBe(200);
       expect(body.projects).toEqual([{ id: 'prj_search', title: 'Example', snippet: 'name:cipher-tag' }]);
-      expect(body.tasks).toBeUndefined();
-      expect(body.counts).toEqual({projects:1,sessions:1,all:2});
+      expect(body.tasks).toEqual([]);
+      expect(body.counts).toEqual({projects:1,tasks:0,sessions:1,all:2});
       expect(body.results).toHaveLength(1);
       expect(body.results[0]).toMatchObject({ id: 'ses_search', snippet: expect.stringMatching(/CIPHER transcript$/) });
       expect(body.results[0].snippet.length).toBeLessThanOrEqual(240);
       expect(upstream).toHaveBeenCalledTimes(1); // keyword mode doesn't call the embedder
       upstream.mockClear();
-      expect((await search('tasks')).status).toBe(403);
-      expect(upstream).not.toHaveBeenCalled();
+      expect((await search('tasks')).body.tasks).toEqual([]);
       const admin = (await search('tasks', adminBrowser)).body;
       expect(admin.tasks).toEqual([{ id: 'tsk_search', title: 'Cipher launch' }]);
       expect(admin.counts).toEqual({projects:2,tasks:1,sessions:2,all:5});
@@ -473,7 +475,7 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
       for (const scope of ['all', 'projects', 'sessions']) {
         const offline = await search(scope);
         expect(offline.status).toBe(scope === 'sessions' ? 503 : 200);
-        expect(offline.body.counts).toEqual({projects:1,sessions:null,all:null});
+        expect(offline.body.counts).toEqual({projects:1,tasks:0,sessions:null,all:null});
         expect(offline.body.results).toBeUndefined();
       }
     } finally { upstream.mockRestore(); }
@@ -536,6 +538,29 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     }
   });
 
+  it('opens the member board, persists their tasks, and refuses foreign task and session IDs', async () => {
+    const opts = { browser: aliceBrowser };
+    const mine = await call('board', 'POST', { ...opts, body: {title:'Member checklist'} });
+    expect(mine.status).toBe(201);
+    const id = mine.body.id;
+    const list = await call('board','GET',opts);
+    expect(list.status).toBe(200);
+    expect(list.body.tasks.map((t: {id:string}) => t.id)).toContain(id);
+    expect(list.body.tasks.map((t: {id:string}) => t.id)).not.toContain('tsk_search');
+    expect((await call('task','GET',opts,{id})).body.task.title).toBe('Member checklist');
+    expect((await call('suggest','POST',{...opts,body:{q:'checkl',scope:'tasks'}})).body.suggestions).toEqual([{text:'checklist',count:1}]);
+    expect((await call('task','PATCH',{...opts,body:{parent_id:id}},{id})).status).toBe(400);
+    expect((await call('task','PATCH',{...opts, body:{completed:true}},{id})).status).toBe(200);
+    expect((await call('task','GET',opts,{id:'tsk_search'})).status).toBe(404);
+    expect((await call('task','DELETE',opts,{id:'tsk_search'})).status).toBe(404);
+    expect((await call('link','POST',{...opts,body:{session_id:'ses_win_codex'}},{id})).status).toBe(403);
+    expect((await call('board','POST',{...opts,body:{parent_id:'tsk_search'}})).status).toBe(404);
+    expect((await call('board','GET')).status).toBe(401);
+    expect((await call('board','POST',{browser:{...aliceBrowser,csrf:'wrong'},body:{}})).status).toBe(403);
+    expect((await call('scopedTokens','POST',{...opts,body:{scope:'global',name:'too broad'}})).status).toBe(403);
+    expect((await call('scopedTokens','POST',{...opts,body:{scope:'session',session_id:'ses_search',name:'mine'}})).status).toBe(200);
+  });
+
   it('completes live words and counts records, without suggesting private or stale text', async () => {
     await raw`insert into projects(id,canonical_key,display_name,owner_user_id) values
       ('prj_sug','name:nebulous','Nebulous','usr_alice'), ('prj_sug_private','name:nebhidden','Nebhidden',null)`;
@@ -558,7 +583,7 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     const suggest = (scope: string, browser = aliceBrowser, q = 'neb') => call('suggest','POST',{ browser, body:{q,scope} });
     try {
       expect((await suggest('all')).body.suggestions).toEqual([{text:'nebula',count:2},{text:'nebulous',count:2}]);
-      expect((await suggest('tasks')).status).toBe(403);
+      expect((await suggest('tasks')).body.suggestions).toEqual([]);
       upstream.mockClear();
       expect((await suggest('tasks',adminBrowser)).body.suggestions).toEqual([{text:'nebclassified',count:1},{text:'nebulous',count:1}]);
       expect((await suggest('projects',aliceBrowser,'nothing neb')).body.suggestions).toEqual([]);

@@ -23,9 +23,9 @@ Web UI authorization:
 - Other signed-in members see only sessions they own or whose `principal` is
   linked to them. Unowned sessions and `class: "group"` sessions are
   admin-only. Another user's session returns `403 FORBIDDEN`.
-- Topic management, permanent deletion, message edit/delete, scoped tokens,
-  export, global events, diagnostics, claim issuing and admin-token rotation
-  are admin-only.
+- Members use the board, search, projects, categories, message correction, tokens,
+  export, events and diagnostics within their workspace. Instance-wide credentials,
+  recovery token rotation and identity grants require administrative authority.
 - Cookie-authenticated `POST`/`PATCH`/`DELETE` requests must send the CSRF
   token from the `__Host-pcp_csrf` cookie in the `X-PCP-CSRF` header, or get
   `403 CSRF_REJECTED`.
@@ -919,7 +919,7 @@ their children collapsed. Archived tasks stay in their own section.
 
 ## Scoped search (web UI only)
 
-`POST /api/v1/search` supports project tags, admin-only task names, and session
+`POST /api/v1/search` supports project tags, visible task names, and session
 content. Existing requests with only `q` still search sessions in hybrid mode.
 `POST /api/v1/search/suggestions` returns permission-scoped keyword completions with counts.
 See [scoped search](scoped-search.md) for authentication, query options, result

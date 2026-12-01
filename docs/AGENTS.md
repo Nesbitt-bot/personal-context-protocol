@@ -12,7 +12,7 @@ These rules extend the canonical [Trance-0/AGENTS.md](https://github.com/Trance-
 
 - AI-facing APIs reject any `topic_id`, `topic_name`, or topic-related fields in request bodies
 - AI session tokens cannot call `/api/v1/topics/*` routes (403)
-- Topic creation/rename/archive are admin-only operations
+- Topic creation is available to signed-in members. Rename/archive require ownership or admin scope.
 - Backend may resolve `topic_id` internally from session, but never expose to AI
 
 ### Messages are append-only for AI
@@ -21,11 +21,11 @@ These rules extend the canonical [Trance-0/AGENTS.md](https://github.com/Trance-
 - AI corrections are appended as new messages with `role: "correction"` or `role: "system"`
 - Each message gets a monotonically increasing `ordinal` within its session
 - Corrections reference the original message via metadata if needed
-- Exception (human admin only): a UI-token admin may edit or delete a message to
+- Exception (human UI only): a signed-in member with session access may edit or delete a message to
   fix a wrongly-recorded or wrongly-imported entry, via
   `PATCH /api/v1/sessions/:id/messages/:messageId` and
   `POST /api/v1/sessions/:id/messages/delete`. These are audited
-  (`message.edited`, `message.deleted`). This admin path does not relax the
+  (`message.edited`, `message.deleted`). This human path does not relax the
   AI-token rule above.
 
 ### Token scoping

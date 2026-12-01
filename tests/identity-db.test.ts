@@ -267,10 +267,10 @@ describe.skipIf(!enabled)('identity, ownership and claims (database)', () => {
     expect(adminList).toEqual(expect.arrayContaining([aliceSession, bobSession, unownedSession]));
   });
 
-  it('admin-only operations are refused for regular users', async () => {
-    expect((await call('topics', 'POST', '/api/v1/topics', { browser: alice, body: { title: 't' } })).res.status).toBe(403);
+  it('members manage their own work but cannot grant identities or delete another account’s session', async () => {
+    expect((await call('topics', 'POST', '/api/v1/topics', { browser: alice, body: { title: 't' } })).res.status).toBe(200);
     expect((await call('topics', 'POST', '/api/v1/topics', { browser: admin, body: { title: 't' } })).res.status).toBe(200);
-    expect((await call('session', 'DELETE', '', { browser: alice }, { id: aliceSession })).res.status).toBe(403);
+    expect((await call('session', 'DELETE', '', { browser: alice }, { id: bobSession })).res.status).toBe(403);
     expect((await call('claims', 'POST', '', { browser: alice, body: { principal: 'telegram:1' } }, { id: aliceSession })).res.status).toBe(403);
     expect((await call('session', 'PATCH', '', { browser: alice, body: { principal: 'telegram:999' } }, { id: aliceSession })).res.status).toBe(403);
   });

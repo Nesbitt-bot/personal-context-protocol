@@ -83,9 +83,13 @@ Sessions carry `owner_user_id`, `principal` (platform identity such as
 - `unattributed` — no verified identity (the default for existing sessions);
 - `group` — a shared group chat. Admin-only, never claimable.
 
-Unowned sessions without a linked principal are therefore admin-only. Topic
-(folder) management, permanent deletion, message edit/delete, the scoped token
-manager, export, global events, diagnostics and claim issuing are admin-only.
+Members of the required group can open the board, use task search and suggestions,
+manage their own tasks, categories, and projects, and edit or export sessions they
+can access. A task or category imported before ownership was recorded is visible
+when it contains an accessible session. Board names are private to each member.
+Counts, activity, token lists and exports follow the same resource scope. Members
+can issue session-scoped credentials. Instance credentials, identity grants and
+recovery settings remain privileged; signing in does not promote a member.
 
 ## Identity claims
 
