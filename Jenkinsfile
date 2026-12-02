@@ -40,7 +40,7 @@ pipeline {
       steps { sh 'timeout 15m bash deploy/jenkins/db_test.sh' }
     }
     stage('Plugin tests') {
-      steps { sh 'timeout 10m bash deploy/jenkins/thirdparty_test.sh' }
+      steps { sh 'timeout 10m bash deploy/jenkins/adapters_test.sh' }
     }
     stage('Deploy guard tests') {
       steps { sh 'timeout 5m bash deploy/jenkins/test_check_storage.sh' }

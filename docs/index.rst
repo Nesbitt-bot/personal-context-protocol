@@ -8,6 +8,9 @@
    readme
    deployment-vercel-neon
    deployment-jenkins
+   adapter-install
+   plugin-feature-matrix
+   plans/agent-plugin-migration
    agent-instructions
 
 .. toctree::

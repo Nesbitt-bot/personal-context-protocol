@@ -20,7 +20,7 @@ Remaining follow-ups (not blockers):
 ## v0.3.0 Broker — follow-ups
 
 - [x] Broker process, AstrBot ingress credential + HMAC stamp + replay window, loopback only
-- [x] `thirdparty/astrbot_plugin_pcp_relay`, `relay-owner` policy, delegate tool reads
+- [x] `adapters/astrbot`, `relay-owner` policy, delegate tool reads
 - [x] Jenkins stages: DB tests, plugin tests, plugin sync to the gateway and AstrBot
 - [ ] Claim links for AstrBot DMs (today: link with `pcp-operator.js identity link`)
 - [x] Images/GIFs in AstrBot and native OpenClaw turns, sanitized PCP history (0.4.0)
@@ -47,7 +47,7 @@ Remaining follow-ups (not blockers):
 - [ ] Admin UI for issuing claim codes and managing linked identities (API exists)
 - [ ] Revoke a user's web sessions when an admin removes them (today: group changes apply at next login, sessions expire after 12 h)
 - [x] Phase 2 (v0.2.1): service credentials, turn grants, grant-scoped sync/recall/search
-- [x] Phase 2b+: broker process (AstrBot HMAC stamp + replay window, loopback only), plugins under `thirdparty/`, broker→OpenClaw call (v0.3.0)
+- [x] Phase 2b+: broker process (AstrBot HMAC stamp + replay window, loopback only), plugins under `adapters/`, broker→OpenClaw call (v0.3.0)
 - [ ] Admin UI for service credentials (API exists)
 
 ## v0.1 Completed

@@ -56,7 +56,7 @@ folder on every device. Splits happen when the **id** differs:
   (`marketing-roi-analysis` checked out from `MTA-strategy-optimizer`).
 
 PCP resolves these by remote first. For reorganizing existing data the planner
-(`thirdparty/pcp-session-import/organize-projects.mjs`) also uses evidence:
+(`adapters/session-import/organize-projects.mjs`) also uses evidence:
 a remote recorded for the **same directory** by another session, the remote
 whose plugin id equals the session's OpenCode project id, git on the host, or
 the only remote ever seen for that directory name. Each name it folds in this
@@ -92,7 +92,7 @@ deployed (the apply step needs migration 013). Nothing is deleted and no
 message content changes; a rerun is a no-op.
 
 ```sh
-cd thirdparty/pcp-session-import
+cd adapters/session-import
 # 1. Read-only export of PCP's session identities (no message content).
 docker exec -i -w /app <app-container> node - sessions export < ../../scripts/pcp-operator.js > /private/path/pcp-sessions.json
 # 2. Dry run: proposed projects, session mapping, workspaces per machine.

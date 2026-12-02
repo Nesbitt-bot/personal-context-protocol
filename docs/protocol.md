@@ -954,3 +954,11 @@ summary characters. Invalid JSON returns 400, schema failures 422, oversized
 bodies 413, and read-only destinations 409. Success returns
 `{ success, session_id, imported, skipped, metadata_initialized }`. See
 [session files](session-files.md).
+
+### Adapter resume credentials
+
+`POST /api/v1/manager/sessions/:id/tokens` accepts `{"purpose":"resume"}`
+with a scoped manager credential that covers the session and permits `mint_tokens`.
+The response contains a one-hour transcript-only credential, the session ID and
+relative `transcript_url`. Its token cannot append, rename or read other sessions.
+See [adapter installation and resume](adapter-install.md).

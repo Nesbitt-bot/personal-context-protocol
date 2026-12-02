@@ -3,7 +3,7 @@
   "interface": { "displayName": "Personal Context Protocol" },
   "plugins": [{
     "name": "pcp",
-    "source": { "source": "local", "path": "./thirdparty/codex-pcp" },
+    "source": { "source": "local", "path": "./adapters/codex" },
     "category": "Productivity"
   }]
 }

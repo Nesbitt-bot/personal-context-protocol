@@ -38,9 +38,15 @@ export async function POST(request: NextRequest, { params }: { params: Params })
       return NextResponse.json({ error: 'Unable to mint token: scoped token permissions / scope check - session outside token scope', code: 'FORBIDDEN' }, { status: 403 });
     }
 
-    const body = await request.json().catch(() => ({}));
-    const name = typeof body.name === 'string' && body.name ? body.name : 'manager';
-    const minted = await mintSessionTokenRecord({ sessionId: params.id, name, canRename: true, expiresIn: 'never' });
+    const body = await request.text();
+    let options;
+    try { options = body ? JSON.parse(body) : {}; } catch { options = null; }
+    if (!options || typeof options !== 'object' || Array.isArray(options) || (options.purpose !== undefined && !['recording', 'resume'].includes(options.purpose))) {
+      return NextResponse.json({ error: 'Unable to mint token: manager token request - invalid JSON or unsupported purpose', code: 'VALIDATION_ERROR' }, { status: 400 });
+    }
+    const resume = options.purpose === 'resume';
+    const name = typeof options.name === 'string' && options.name ? options.name : resume ? 'adapter-resume' : 'manager';
+    const minted = await mintSessionTokenRecord({ sessionId: params.id, name, canRename: !resume, transcriptOnly: resume });
     if (!minted) {
       return NextResponse.json({ error: 'Unable to mint token: scoped token manager / session lookup - session not found', code: 'NOT_FOUND' }, { status: 404 });
     }
@@ -52,7 +58,9 @@ export async function POST(request: NextRequest, { params }: { params: Params })
       token_id: minted.tokenId,
       name: minted.name,
       expires_at: minted.expiresAt ? minted.expiresAt.toISOString() : null,
-    });
+      purpose: resume ? 'resume' : 'recording',
+      ...(resume ? { transcript_url: `/r/${encodeURIComponent(params.id)}/transcript` } : {}),
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     logError({ consequence: 'Unable to mint token', moduleProcess: 'scoped token manager / mint token transaction', cause: 'permission check, session lookup, or token insert failed', error });
     return NextResponse.json({ error: 'Unable to mint token: scoped token manager / mint token transaction - internal error occurred', code: 'INTERNAL_ERROR' }, { status: 500 });

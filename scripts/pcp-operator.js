@@ -21,7 +21,7 @@
  *   node scripts/pcp-operator.js identity list | identity unlink --principal telegram:123
  *   node scripts/pcp-operator.js sessions export > pcp-sessions.json
  *       (read-only transaction: id, external_key, title, project_id per
- *       session, for thirdparty/pcp-session-import/organize-projects.mjs)
+ *       session, for adapters/session-import/organize-projects.mjs)
  *
  * It connects with DATABASE_URL, so run it where the app runs, e.g.
  *   docker exec -i -w /app <app-container> node - <args> < scripts/pcp-operator.js

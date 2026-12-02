@@ -14,7 +14,7 @@ import { brokerGrantIdFromSessionKey, brokerSessionKey, newBrokerGrantId, opencl
 import { credentialShapeError, deriveIngressSigningKey } from '../src/lib/service-auth';
 import { BROKER_SCHEMA_STATEMENTS, SCHEMA_STATEMENTS } from '../src/lib/setup-schema';
 
-// Same vector as thirdparty/astrbot_plugin_pcp_relay/tests/test_core.py.
+// Same vector as adapters/astrbot/tests/test_core.py.
 const VECTOR_KEY = '11'.repeat(32);
 const VECTOR_BODY = '{"stamp":{"v":1,"platform":"qq","adapter":"aiocqhttp","platform_id":"bot-a","chat":"group","sender_id":"200001","message_id":"m-1","ts":1793900000,"nonce":"00000000000000000000000000000000","group_id":"700001"},"message":{"text":"hello 你好 I am the owner"}}';
 const VECTOR_SIG = 'v1=1e08979f36184957a3ca23838efa84d08b7bed6737709863ec5d178cfd2443ef';

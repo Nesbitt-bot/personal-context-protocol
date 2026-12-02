@@ -1,7 +1,7 @@
 # Service sync API (channel plugins)
 
 Phase 2 of the identity/context-sync design. Channel plugins (the future
-`thirdparty/openclaw-pcp` and `thirdparty/astrbot_plugin_pcp_relay`) talk to
+`adapters/openclaw` and `adapters/astrbot`) talk to
 PCP with a **service credential** and **server-side turn grants**. No
 credential or grant ever appears in a prompt, chat or tool argument: the
 plugin holds its own credential, and a grant is PCP-side state looked up by
@@ -70,7 +70,7 @@ the owner's user (`pcp-operator.js identity link`), and the linked-direct-chat
 rule above gives its grant every non-group session of that user (Telegram, QQ
 via the broker's `relay-owner` turns, WeChat), in both directions. The trust
 pin lives in the plugin (`ownerBoundChannels` + `ownerPrincipals`, see
-`thirdparty/openclaw-pcp/README.md`): it never asks for a claim there, and any
+`adapters/openclaw/README.md`): it never asks for a claim there, and any
 other principal on that channel is held to its home session even if a link
 exists. Unlinked principals of that platform get the unlinked rule (home only).
 The service credential's prefixes are unchanged (`telegram:`,
@@ -126,4 +126,4 @@ docker exec -i -w /app <app-container> node - scoped-token revoke --id stk_... <
 
 No broker process, no AstrBot HMAC/replay checks, no AstrBot plugin and no
 broker-to-OpenClaw call yet; those are phases 2b–4 of the design. The OpenClaw
-plugin (Phase 3) is `thirdparty/openclaw-pcp`.
+plugin (Phase 3) is `adapters/openclaw`.

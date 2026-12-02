@@ -124,6 +124,7 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
       conflict: await import('../src/app/api/v1/conflicts/[id]/route'),
       mergeRequest: await import('../src/app/api/v1/conflicts/[id]/merge-request/route'),
       byKey: await import('../src/app/api/v1/manager/sessions/by-key/[key]/route'),
+      managerToken: await import('../src/app/api/v1/manager/sessions/[id]/tokens/route'),
     } as unknown as Record<string, Record<string, Handler>>;
   });
 
@@ -139,6 +140,24 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     expect(versions.length).toBe(1);
     // The pre-0.2.2 import token keeps working for what it could do before.
     expect((await call('byKey', 'GET', { bearer: tokens.legacy }, { key: encodeURIComponent('win-384de1b4:codex:019f') })).body).toMatchObject({ found: true, message_count: 2 });
+  });
+
+  it('mints a short-lived transcript token for cross-device resume', async () => {
+    const result = await call('managerToken', 'POST', { bearer: tokens.legacy, body: { purpose: 'resume' } }, { id: 'ses_win_codex' });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ purpose: 'resume', session_id: 'ses_win_codex', transcript_url: expect.stringContaining('/r/ses_win_codex/transcript') });
+    expect(result.body.expires_at).toBeTruthy();
+    const [row] = await raw`SELECT expires_at, can_rename_session FROM session_tokens WHERE id = ${result.body.token_id}`;
+    expect(row.can_rename_session).toBe(false);
+    const { verifySessionToken } = await import('../src/lib/middleware');
+    const req = request('/read', { bearer: result.body.access_token });
+    expect(await verifySessionToken(req, 'ses_win_codex')).toMatchObject({status:403});
+    expect(await verifySessionToken(req, 'ses_alice','transcript')).toMatchObject({status:403});
+    const { GET: transcript } = await import('../src/app/r/[sessionId]/transcript/route');
+    const response = await transcript(req,{params:{sessionId:'ses_win_codex'}});
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('deploy via actions');
+    expect(new Date(row.expires_at).getTime()).toBeGreaterThan(Date.now());
   });
 
   it('fences replaced workers, enforces visibility, expires missed beats and neutralizes a clean stop', async () => {

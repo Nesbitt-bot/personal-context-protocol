@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sync thirdparty/astrbot_plugin_pcp_relay into AstrBot, only when it changed.
+# Sync adapters/astrbot into AstrBot, only when it changed.
 #
 #   changed? -> back up the installed copy -> install into
 #   data/plugins/astrbot_plugin_pcp_relay -> restart AstrBot (container
@@ -9,7 +9,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 AB=${ASTRBOT_CONTAINER:-astrbot}
 DEST=${ASTRBOT_PLUGIN_DIR:-/AstrBot/data/plugins/astrbot_plugin_pcp_relay}
-SRC=thirdparty/astrbot_plugin_pcp_relay
+SRC=adapters/astrbot
 BACKUPS=${PCP_PLUGIN_BACKUP_DIR:-/home/motuariki/Documents/DockerVolumes/pcp/plugin-backups}
 
 say() { echo "$1"; }

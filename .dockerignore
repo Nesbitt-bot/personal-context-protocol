@@ -24,6 +24,7 @@ logs/
 reports/
 
 # Channel plugins (OpenClaw, AstrBot) are deployed separately, never in the image
+adapters/
 thirdparty/
 
 # Storage guard integration test scratch

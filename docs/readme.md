@@ -171,7 +171,7 @@ bind mount (`PCP_POSTGRES_DATA_DIR`).
 
 Verified administrator DMs can recall all active PCP sessions. Group replies
 remain restricted to their own conversation. Existing OpenClaw transcripts can
-be replayed through the [PCP plugin backfill tool](../thirdparty/openclaw-pcp/README.md#historical-backfill)
+be replayed through the [PCP plugin backfill tool](https://github.com/Nesbitt-bot/personal-context-protocol/blob/main/adapters/openclaw/README.md#historical-backfill)
 with stable turn IDs and the same redaction and retry path as live sync.
 
 ## AstrBot execution and image history (0.4.0)

@@ -1,0 +1,16 @@
+# Install PCP adapters and resume work
+
+Choose the provider under `adapters/` in the PCP checkout. Preserve the existing provider plugin ID, device ID and token file when upgrading. Start a fresh provider process after installing updated hooks.
+
+| Provider | Installation |
+|---|---|
+| Codex | Register the PCP repository as the plugin marketplace and install `pcp@personal-context-protocol`. The marketplace points at `adapters/codex`. Trust its registration hooks on the target host. |
+| Claude Code | Run `claude --plugin-dir /absolute/path/to/pcp/adapters/claude-code`. Configure `~/.config/pcp/claude-code.json`. |
+| OpenCode | Use the Session Manager in the updated tooling release. For presence, export `PcpPresence` from the checkout's `adapters/opencode/pcp-presence.mjs` in the OpenCode plugin directory. |
+| OpenClaw / AstrBot | Use the existing `deploy/plugins/` sync scripts. Source paths moved; installed IDs, credentials and queue locations are unchanged. |
+
+For terminal access, run `sh adapters/core/install.sh` on the provider instance. Its default prefix is `~/.local`. Configure the helper with a private JSON file containing `baseUrl`, `deviceId` and `tokenFile`. Pass `--config FILE` or use the existing `~/.config/pcp/codex.json`.
+
+From another machine, SSH with a terminal to the origin host, enter the original project directory, then run `~/.local/bin/pcp-resume --native --key 'DEVICE:codex:UUID'`. This resumes the original provider thread and requires `read_all` on its PCP external key. Use `claude` or `opencode` in the key for those providers. Native resume uses the host's existing SSH and provider account authorization. Installation alone does not give PCP permission to launch commands on a machine.
+
+For a handoff, use the installed plugin command/skill or run `~/.local/bin/pcp-resume --key 'DEVICE:codex:UUID' --output prior-context.md` on the destination. That host needs a manager credential with `read_all` and `mint_tokens` covering the selected session. Only recorded turns travel. A new provider conversation keeps its own identity; use the origin host for exact continuation. An empty recording requires syncing first or resuming natively.

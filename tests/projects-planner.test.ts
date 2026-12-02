@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import * as app from '../src/lib/project-identity';
 
 /**
- * The reorganization planner (thirdparty/pcp-session-import/projects-lib.mjs,
+ * The reorganization planner (adapters/session-import/projects-lib.mjs,
  * plain Node, outside the image) must compute exactly the identities the app
  * computes, or a rerun through the API would create a second project.
  */
@@ -18,9 +18,9 @@ type PlannerModule = {
   deviceKind: (id: string, host?: string) => string;
 };
 
-// thirdparty/ is excluded from the Docker build context (.dockerignore), so in
+// adapters/ is excluded from the Docker build context (.dockerignore), so in
 // the CI image this check is skipped; it runs from a repository checkout.
-const PLANNER = path.join(__dirname, '../thirdparty/pcp-session-import/projects-lib.mjs');
+const PLANNER = path.join(__dirname, '../adapters/session-import/projects-lib.mjs');
 
 describe.skipIf(!fs.existsSync(PLANNER))('planner and app agree on project identity', () => {
   let planner: PlannerModule;

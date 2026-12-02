@@ -18,7 +18,7 @@ external message IDs for retries, and verify OpenClaw recall after importing.
 
 ```
 QQ ─▶ AstrBot (wake, mention, rate limit, profile routing unchanged)
-   ─▶ thirdparty/astrbot_plugin_pcp_relay   provider type pcp_relay
+   ─▶ adapters/astrbot   provider type pcp_relay
         stamp {platform, chat, group_id, sender_id, message_id, ts, nonce}
         HMAC-SHA256(signing key, body) + ingress credential
    ─▶ broker/server.js   127.0.0.1:3101, loopback only, never tunnelled
@@ -149,7 +149,7 @@ address. Secrets are bind-mounted read-only from `PCP_BROKER_SECRETS_DIR`
 
 ## AstrBot plugin
 
-See `thirdparty/astrbot_plugin_pcp_relay/README.md`. The profile's provider is
+See `adapters/astrbot/README.md`. The profile's provider is
 `pcp_relay/broker` (provider source `pcp_relay`, type `pcp_relay`). AstrBot's
 own conversation history and persona are not sent: PCP holds the history and
 OpenClaw the persona.
@@ -164,7 +164,7 @@ OpenClaw the persona.
   401, kind binding, owner DM → `relay-owner` recalls Telegram via the
   delegate tools, forged owner text in a group changes nothing, group cannot
   recall the owner's DM, unlinked senders, turn recording and grant end.
-- `thirdparty/astrbot_plugin_pcp_relay/tests` and `thirdparty/openclaw-pcp/test`.
+- `adapters/astrbot/tests` and `adapters/openclaw/test`.
 
 ## Administrator recall
 

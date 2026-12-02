@@ -73,7 +73,7 @@ Append what this round actually did below:
     production dry run only (deployed version had no migration 013).
   - Verified: typecheck, `npm run build` (Docker builder target), vitest 302/302
     with a throwaway Postgres (300 + 2 skipped in the CI image, which excludes
-    `thirdparty/`), thirdparty node tests 18 + 19, 152 browser checks, reorg
+    `adapters/`), adapter node tests 18 + 19, 152 browser checks, reorg
     e2e on the test stack with a byte-identical rerun.
 
 - 2026-06-26 - Consent-framed token prompts + dashboard scroll fix (v0.1.21)
@@ -322,7 +322,7 @@ Append what this round actually did below:
   - No broker, plugins or broker→OpenClaw call (later phases).
 
 - 2026-11-05 — AstrBot history backfill and relay speaker attribution (plugin v0.1.2)
-  - Root cause: `thirdparty/astrbot_plugin_pcp_relay/main.py` retained sender
+  - Root cause: `adapters/astrbot/main.py` retained sender
     identity in the stamp but sent bare text to PCP. The broker recorded that
     bare text, so subsequent group recall lost the speaker identity.
   - Group text now carries its platform-derived principal and an escaped,

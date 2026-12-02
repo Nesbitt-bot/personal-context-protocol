@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sync thirdparty/openclaw-pcp into the OpenClaw gateway, only when it changed.
+# Sync adapters/openclaw into the OpenClaw gateway, only when it changed.
 #
 #   changed? -> back up the installed copy -> validate the gateway config ->
 #   install -> restart the gateway -> health check -> plugin loaded ->
@@ -11,7 +11,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
 GW=${OPENCLAW_GATEWAY_CONTAINER:-openclaw-openclaw-gateway-1}
 DEST=${OPENCLAW_PCP_PLUGIN_DIR:-/home/node/.openclaw/extensions/openclaw-pcp}
-SRC=thirdparty/openclaw-pcp
+SRC=adapters/openclaw
 BACKUPS=${PCP_PLUGIN_BACKUP_DIR:-/home/motuariki/Documents/DockerVolumes/pcp/plugin-backups}
 REQUIRED_CHANNELS=${OPENCLAW_REQUIRED_CHANNELS:-telegram openclaw-weixin}
 

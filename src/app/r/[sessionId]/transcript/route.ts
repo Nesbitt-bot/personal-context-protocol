@@ -21,7 +21,7 @@ export async function GET(
   { params }: { params: { sessionId: string } },
 ) {
   try {
-    const authResult = await verifySessionToken(request, params.sessionId);
+    const authResult = await verifySessionToken(request, params.sessionId, 'transcript');
     if ('error' in authResult) {
       const { status, body } = mapAuthFailure(authResult);
       return NextResponse.json(body, { status });
@@ -50,7 +50,7 @@ export async function GET(
     });
     return new NextResponse(markdown, {
       status: 200,
-      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'private, no-store' },
     });
   } catch (error) {
     logError({

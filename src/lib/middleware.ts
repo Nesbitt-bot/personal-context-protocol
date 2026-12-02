@@ -88,7 +88,7 @@ export async function verifyUiToken(request: NextRequest) {
 /**
  * Verify session token and return session info
  */
-export async function verifySessionToken(request: NextRequest, sessionId: string) {
+export async function verifySessionToken(request: NextRequest, sessionId: string, purpose: 'recording' | 'transcript' = 'recording') {
   const authHeader = request.headers.get('authorization');
   
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -194,6 +194,11 @@ export async function verifySessionToken(request: NextRequest, sessionId: string
         code: 'SESSION_MISMATCH',
         status: 403,
       } as const;
+    }
+
+    if (stored.id.startsWith('resume_') && purpose !== 'transcript') {
+      return { error: 'Unable to record: session token validation / scope check - resume tokens only read the selected transcript',
+        code: 'FORBIDDEN', status: 403 } as const;
     }
 
     // Verify token

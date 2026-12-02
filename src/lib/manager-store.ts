@@ -92,6 +92,7 @@ export async function mintSessionTokenRecord(opts: {
   sessionId: string;
   name?: string;
   canRename?: boolean;
+  transcriptOnly?: boolean;
   expiresIn?: ExpirationChoice;
 }): Promise<{ tokenId: string; token: string; name: string; expiresAt: Date | null } | null> {
   const [session] = await db
@@ -104,9 +105,9 @@ export async function mintSessionTokenRecord(opts: {
   const token = generateToken();
   const salt = generateSalt();
   const tokenHash = await hashToken(token, salt);
-  const tokenId = createId('tok');
+  const tokenId = createId(opts.transcriptOnly ? 'resume' : 'tok');
   const now = new Date();
-  const expiresAt = resolveExpiresAt(opts.expiresIn ?? 'never', now);
+  const expiresAt = resolveExpiresAt(opts.transcriptOnly ? '1h' : opts.expiresIn ?? 'never', now);
 
   await db.insert(sessionTokens).values({
     id: tokenId,
@@ -114,7 +115,7 @@ export async function mintSessionTokenRecord(opts: {
     tokenHash,
     salt,
     name,
-    canRenameSession: opts.canRename ?? false,
+    canRenameSession: !opts.transcriptOnly && (opts.canRename ?? false),
     tokenPrefix: token.substring(0, 16),
     expiresAt,
     createdAt: now,

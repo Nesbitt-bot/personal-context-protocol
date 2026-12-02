@@ -32,7 +32,7 @@ export async function listSessionLinks(sessionId: string) {
 /** Return the topic id of a session, or undefined when the session is absent. */
 export async function sessionTopicId(sessionId: string): Promise<string | null | undefined> {
   const [row] = await db.select({ topicId: sessions.topicId }).from(sessions).where(eq(sessions.id, sessionId));
-  return row?.topicId ?? undefined;
+  return row ? row.topicId : undefined;
 }
 
 export async function createSessionLink(a: string, b: string, label?: string) {
