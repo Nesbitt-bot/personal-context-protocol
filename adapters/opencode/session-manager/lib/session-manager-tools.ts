@@ -1,3 +1,4 @@
+import { resumeRemote } from "../../../core/pcp-client.mjs"
 import { Index, DB, Identity, Desktop, Registry, PCP, Logs, Archive, Progress, Transfer, DirectorySync, LARGE_FILE_BYTES, readTurns, scanAll, localDevice, DATA_DIR, path, fsp, tool, PLUGIN_ID, SWEEP_KEY, MAX_TURNS, RESCAN_INTERVAL_MS, summarize, SOURCE_LABEL, REVIEW_STATE, REVIEW_LIMIT, PROJECT_STATUS, projectStatus, EXPORT_DIR, reviewState, normalize, splitInput } from "./session-manager-common.ts"
 import type { Plugin, Logger, IndexEntry } from "./session-manager-common.ts"
 import type { createSessionOperations } from "./session-manager-operations.ts"
@@ -212,6 +213,15 @@ export function createSessionHooks(operations: ReturnType<typeof createSessionOp
         },
       }),
 
+      pcp_resume: tool({
+        description: "Read the explicitly selected PCP session's recorded turns as prior context for this conversation.",
+        args: { key: tool.schema.string().describe("Full origin external key: device:kind:native-id") },
+        async execute({ key }) {
+          const config = await PCP.resolveConfig()
+          const result = await resumeRemote({ baseUrl: config.baseURL, scopedToken: config.scopedToken }, key)
+          return { title: `PCP history: ${result.sessionId}`, output: result.transcript }
+        },
+      }),
       pcp_status: tool({
         description: "Check PCP connectivity using the configured scoped token.",
         args: {},

@@ -18,3 +18,5 @@ An imported Codex session reuses its original device and thread key. Its light
 requires an acknowledged PCP push fingerprint matching the source file on disk.
 Native OpenCode sessions require a matching receipt from `node adapters/session-import/import-sessions.mjs --upload` against the live OpenCode database. Missing or outdated receipts show
 red, not green. The presence plugin itself does not upload transcripts.
+
+In OpenCode use the `pcp_resume` tool with the origin external key to pull the recorded history into the current conversation using the existing Session Manager configuration.
