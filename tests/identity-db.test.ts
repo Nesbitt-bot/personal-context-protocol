@@ -144,6 +144,7 @@ describe.skipIf(!enabled)('identity, ownership and claims (database)', () => {
       claims: await import('../src/app/api/v1/sessions/[id]/claims/route'),
       redeem: await import('../src/app/api/v1/claims/redeem/route'),
       topics: await import('../src/app/api/v1/topics/route'),
+      transcript: await import('../src/app/r/[sessionId]/transcript/route'),
       agentMessages: await import('../src/app/api/v1/agent/sessions/[id]/messages/route'),
     } as unknown as Record<string, Record<string, Handler>>;
   });
@@ -365,6 +366,17 @@ describe.skipIf(!enabled)('identity, ownership and claims (database)', () => {
     expect(count[0].n).toBe(1);
     // Agent tokens are not web UI credentials.
     expect((await call('sessions', 'GET', '/api/v1/sessions', { bearer: token })).res.status).toBe(401);
+  });
+
+  it('issues a transcript-only resume token scoped to the selected session', async () => {
+    const minted = await call('tokens','POST','',{browser:alice, body:{purpose:'resume'}},{id:aliceSession});
+    expect(minted.res.status).toBe(200);
+    expect(minted.res.headers.get('cache-control')).toContain('no-store');
+    const bearer: string = minted.body.access_token;
+    expect(typeof bearer === 'string' && bearer.length === 64).toBe(true);
+    expect((await call('transcript','GET','',{bearer},{sessionId:aliceSession})).res.status).toBe(200);
+    expect((await call('transcript','GET','',{bearer},{sessionId:'another'})).res.status).toBe(403);
+    expect((await call('agentMessages','POST','',{bearer,body:{messages:[{role:'user',content:'must not append'}]}},{id:aliceSession})).res.status).toBe(403);
   });
 
   it('logout revokes the server-side session', async () => {

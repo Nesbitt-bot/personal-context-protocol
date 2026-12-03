@@ -30,7 +30,8 @@ globalThis.fetch = async (url, init) => {
     const appended = body.messages.filter(message => !ids.has(message.external_id)).length
     for (const message of body.messages) ids.add(message.external_id)
     value = { appended, duplicates: body.messages.length - appended }
-  } else throw new Error('Unexpected route')
+  } else if (pathname.endsWith('/sync-receipt')) value = { ok: true }
+  else throw new Error('Unexpected route')
   return new Response(JSON.stringify(value), { status: 200 })
 }
 try {

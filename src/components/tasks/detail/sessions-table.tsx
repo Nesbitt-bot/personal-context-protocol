@@ -2,8 +2,8 @@
 
 import { useLights, PresenceLight } from '@/components/presence';
 
-import { useState } from 'react';
-import { Check, ExternalLink, Link2, Unlink } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Check, Copy, ExternalLink, Link2, Unlink } from 'lucide-react';
 import type { TaskSession } from '@/lib/task-types';
 import { relativeTime } from './format';
 
@@ -12,23 +12,44 @@ const HEALTH_STYLE: Record<TaskSession['health'], string> = {
   stale: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
   drift: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
 };
+const SYNC_STYLE = {
+  synced: 'text-emerald-700 dark:text-emerald-300',
+  queued: 'text-amber-700 dark:text-amber-300',
+  failed: 'text-rose-700 dark:text-rose-300',
+  conflict: 'text-rose-700 dark:text-rose-300',
+  never: 'text-slate-500 dark:text-slate-400',
+} as const;
 
-function SessionRow({ session, onUnlink, onGenerateLink, busy }: {
+function SessionRow({ session, onUnlink, onGenerateLink, onCopyResume, busy }: {
   session: TaskSession;
   onUnlink: (id: string) => void;
   onGenerateLink: (id: string) => void;
+  onCopyResume: (session: TaskSession) => Promise<string | null>;
   busy: boolean;
 }) {
   const lights = useLights();
   const [copied, setCopied] = useState(false);
 
+  const copying = useRef(false);
+  const [manual, setManual] = useState('');
+  const sync = lights.sync[session.id] ?? { state: session.sync_state, cursor: session.sync_cursor, confirmedAt: session.sync_confirmed_at ? Date.parse(session.sync_confirmed_at) : null, attemptedAt: session.sync_attempted_at ? Date.parse(session.sync_attempted_at) : null, lastError: session.sync_last_error };
+
   async function copyResume() {
+    if (copying.current || busy || manual) return;
+    copying.current = true;
     try {
-      await navigator.clipboard.writeText(session.resume_code);
+      const code = await onCopyResume(session);
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch {
+        setManual(code);
+        return;
+      }
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard is unavailable (e.g. permissions); leave the row unchanged.
+    } finally {
+      copying.current = false;
     }
   }
 
@@ -40,7 +61,8 @@ function SessionRow({ session, onUnlink, onGenerateLink, busy }: {
       title="Click to copy resume code"
     >
       <td className="whitespace-nowrap px-3 py-2">
-        <PresenceLight state={lights.sessions[session.id]} /><span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${HEALTH_STYLE[session.health]}`}>{session.health}</span>
+        <PresenceLight state={lights.sessions[session.id]} />{lights.sessions[session.id] === 'problem' && <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Live warning</span>}<span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${HEALTH_STYLE[session.health]}`}>{session.health}</span>
+        <span className={`ml-2 text-[10px] font-semibold uppercase tracking-wide ${SYNC_STYLE[sync.state]}`} title={sync.lastError || undefined}>Sync: {sync.state}</span>
       </td>
       <td className="max-w-[12rem] truncate px-3 py-2 text-sm text-slate-700 dark:text-slate-200" title={session.hosted_machine ?? undefined}>{session.hosted_machine || '—'}</td>
       <td className="max-w-[12rem] truncate px-3 py-2 text-sm text-slate-700 dark:text-slate-200" title={session.agent_name ?? undefined}>{session.agent_name || '—'}</td>
@@ -58,6 +80,11 @@ function SessionRow({ session, onUnlink, onGenerateLink, busy }: {
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         <div className="inline-flex items-center gap-1">
+          {manual && <label className="text-xs">Clipboard unavailable. Copy the resume command:
+            <input autoFocus readOnly value={manual} onFocus={e => e.currentTarget.select()} onCopy={() => setManual('')} />
+          </label>}
+          <button type="button" title="Copy resume command" aria-label="Copy resume command" disabled={busy}
+            className="rounded-md border p-1.5" onClick={e => { e.stopPropagation(); void copyResume(); }}><Copy size={14} /></button>
           <a
             href={session.session_url}
             target="_blank"
@@ -96,10 +123,11 @@ function SessionRow({ session, onUnlink, onGenerateLink, busy }: {
 }
 
 /** Sessions linked to this task, with resume-code copy, temp-link and unlink actions. */
-export function SessionsTable({ sessions, onUnlink, onGenerateLink, busy }: {
+export function SessionsTable({ sessions, onUnlink, onGenerateLink, onCopyResume, busy }: {
   sessions: TaskSession[];
   onUnlink: (id: string) => void;
   onGenerateLink: (id: string) => void;
+  onCopyResume: (session: TaskSession) => Promise<string | null>;
   busy: boolean;
 }) {
   if (sessions.length === 0) return <p className="text-sm text-slate-500 dark:text-slate-400">No sessions linked yet.</p>;
@@ -118,7 +146,7 @@ export function SessionsTable({ sessions, onUnlink, onGenerateLink, busy }: {
           </tr>
         </thead>
         <tbody>
-          {sessions.map((s) => <SessionRow key={s.id} session={s} onUnlink={onUnlink} onGenerateLink={onGenerateLink} busy={busy} />)}
+          {sessions.map((s) => <SessionRow key={s.id} session={s} onUnlink={onUnlink} onGenerateLink={onGenerateLink} onCopyResume={onCopyResume} busy={busy} />)}
         </tbody>
       </table>
     </div>

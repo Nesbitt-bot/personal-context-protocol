@@ -95,6 +95,7 @@ export const manageTokenSchema = z.object({
 // `can_rename_session` defaults to true so a recording agent can title the
 // session to fit the conversation; the human can always rename afterwards.
 export const createTokenSchema = z.object({
+  purpose: z.enum(['recording', 'resume']).optional(),
   name: z.string().min(1).max(100).optional(),
   can_rename_session: z.boolean().optional().default(true),
   expires_in: z.enum(EXPIRATION_CHOICES).optional(),

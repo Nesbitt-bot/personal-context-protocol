@@ -269,7 +269,14 @@ holds:
   "title": "Codex task",
   "mode": "exact",
   "message_count": 12,
-  "last_ordinal": 12
+  "last_ordinal": 12,
+  "sync": {
+    "state": "synced",
+    "cursor": 12,
+    "confirmed_at": "2026-12-03T18:00:00.000Z",
+    "attempted_at": "2026-12-03T18:00:00.000Z",
+    "last_error": null
+  }
 }
 ```
 
@@ -277,6 +284,30 @@ A key that falls outside the token's folder or session scope returns `found:
 false` rather than `403`, so the boundary cannot be used to probe for sessions
 the token may not read. As with every agent-facing route, no topic id is
 returned.
+
+### POST `/manager/sessions/by-key/:key/sync-receipt`
+
+Records metadata for a server-confirmed sync attempt. This route never accepts
+transcript content or credentials. It requires `create_sessions` and the same
+folder/session scope as the external key. The body is:
+
+```json
+{
+  "provider": "opencode",
+  "device_id": "linux-1",
+  "source_fingerprint": "123:456",
+  "source_updated_at": "2026-12-03T18:00:00.000Z",
+  "cursor": 12,
+  "state": "synced",
+  "last_error": null,
+  "deployment_version": "0.4.12"
+}
+```
+
+`state` is one of `synced`, `queued`, `failed`, `conflict`, or `never`.
+`GET /manager/sessions/by-key/:key` returns the latest receipt under `sync`.
+The receipt is separate from the live presence lease: a running provider can
+be queued or failed, and an idle provider can remain synced.
 
 ### GET `/manager/tree`
 

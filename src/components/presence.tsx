@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { uiAuthHeaders } from '@/lib/client-auth';
 import type { Light, Lights } from '@/lib/presence';
 
-const empty: Lights = { sessions: {}, tasks: {} };
+const empty: Lights = { sessions: {}, sync: {}, tasks: {}, sessionSeenAt: {}, taskSeenAt: {}, asOf: 0 };
 const Presence = createContext(empty);
 
 /** One lightweight poll per page, independent of task drafts and the transcript. */
@@ -59,18 +59,13 @@ export function useLights() {
 }
 export function PresenceLight({ state, task = false }: { state?: Light; task?: boolean }) {
   if (!state) return null;
-  const label =
-    state === 'mixed'
-      ? 'Live activity with a sync warning'
-      : state === 'problem'
-        ? 'Out of sync or heartbeat lost'
-        : 'Live and in sync';
+  const label = state === 'problem' ? 'Out of sync or heartbeat lost' : 'Live activity';
   return (
     <span
       role="img"
       aria-label={label}
       title={label}
-      className={`pcp-light ${state === 'mixed' ? 'pcp-mixed' : ''} ${state === 'problem' ? 'pcp-problem' : task ? 'pcp-task-live' : 'pcp-session-live'}`}
+      className={`pcp-light ${state === 'problem' ? 'pcp-problem' : task ? 'pcp-task-live' : 'pcp-session-live'}`}
     />
   );
 }

@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { ChevronRight, Folder, GitBranch, Inbox, Pencil } from 'lucide-react';
 import type { TaskCategory, TaskItem } from '@/lib/task-types';
+import { activityGroups } from '@/lib/activity-groups';
+import { useLights } from '@/components/presence';
 import type { Forest } from './forest';
 import { TaskRow } from './task-row';
 import type { RowContext, ViewMode } from './types';
@@ -179,8 +181,8 @@ function Group(props: {
 export function BoardGroups(props: {
   view: Exclude<ViewMode, 'list'>;
   forest: Forest;
-  allTasks: TaskItem[];
   categories: TaskCategory[];
+  allTasks: TaskItem[];
   collapsedMap: Record<string, boolean>;
   selectedId: string | null;
   selectedKey: string | null;
@@ -191,98 +193,28 @@ export function BoardGroups(props: {
 }) {
   const { forest } = props;
 
-  if (props.view === 'category') {
-    return (
-      <div className="space-y-3">
-        {props.categories.map((c) => {
-          const roots = forest.roots.filter((t) => t.topic_id === c.id);
-          return (
-            <Group
-              key={c.id}
-              title={c.title}
-              icon={<Folder size={14} className="shrink-0 text-slate-400" />}
-              groupKey={c.id}
-              roots={roots}
-              count={roots.length}
-              children={forest.children}
-              collapsedMap={props.collapsedMap}
-              selectedId={props.selectedId}
-              selectedKey={props.selectedKey}
-              ctx={props.ctx}
-              categoryId={c.id}
-              onSelectCategory={props.onSelectCategory}
-              onRename={(title) => props.onRenameCategory(c.id, title)}
-              onDropCategory={props.onDropCategory}
-            />
-          );
-        })}
-        {(() => {
-          const roots = forest.roots.filter((t) => t.topic_id === null);
-          return (
-            <Group
-              title="Unassigned"
-              icon={<Inbox size={14} className="shrink-0 text-slate-400" />}
-              groupKey={UNASSIGNED_GROUP_KEY}
-              roots={roots}
-              count={roots.length}
-              children={forest.children}
-              collapsedMap={props.collapsedMap}
-              selectedId={props.selectedId}
-              selectedKey={props.selectedKey}
-              ctx={props.ctx}
-              categoryId={null}
-              onSelectCategory={props.onSelectCategory}
-              onDropCategory={props.onDropCategory}
-            />
-          );
-        })()}
-      </div>
-    );
-  }
-
-  const nameByProjectId = new Map(props.ctx.projects.map((p) => [p.id, p.display_name]));
-  const groupKeys: string[] = [];
-  const seen = new Set<string>();
-  for (const t of props.allTasks) {
-    if (t.project_ids.length === 0) {
-      if (!seen.has('No project')) {
-        seen.add('No project');
-        groupKeys.push('No project');
-      }
-      continue;
-    }
-    for (const pid of t.project_ids) {
-      const key = nameByProjectId.get(pid) ?? pid;
-      if (!seen.has(key)) {
-        seen.add(key);
-        groupKeys.push(key);
-      }
-    }
-  }
-
+  const lights = useLights();
+  const category = props.view === 'category';
+  const noProject = '__no_project__';
+  const definitions = category
+    ? [...props.categories, { id: UNASSIGNED_GROUP_KEY, title: 'Unassigned' }]
+    : [...props.ctx.projects.map(p => ({ id: p.id, title: p.display_name })), { id: noProject, title: 'No project' }];
+  const groups = activityGroups(definitions, props.allTasks,
+    task => category ? [task.topic_id ?? UNASSIGNED_GROUP_KEY] : task.project_ids.length ? task.project_ids : [noProject],
+    task => Math.max(task.last_activity_at ? Date.parse(task.last_activity_at) : -Infinity, lights.taskSeenAt[task.id] ?? -Infinity));
   return (
     <div className="space-y-3">
-      {groupKeys.map((key) => {
-        const roots = forest.roots.filter((t) => {
-          if (key === 'No project') return t.project_ids.length === 0;
-          return t.project_ids.some((pid) => (nameByProjectId.get(pid) ?? pid) === key);
-        });
-        return (
-          <Group
-            key={key}
-            title={key}
-            icon={key === 'No project' ? <Inbox size={14} className="shrink-0 text-slate-400" /> : <GitBranch size={14} className="shrink-0 text-slate-400" />}
-            groupKey={key}
-            roots={roots}
-            count={roots.length}
-            children={forest.children}
-            collapsedMap={props.collapsedMap}
-            selectedId={props.selectedId}
-            selectedKey={props.selectedKey}
-            ctx={props.ctx}
-            onSelectCategory={props.onSelectCategory}
-          />
-        );
+      {groups.filter(group => category || group.items.length).map(group => {
+        const unassigned = group.id === UNASSIGNED_GROUP_KEY || group.id === noProject;
+        const ids = new Set(group.items.map(item => item.id));
+        const roots = forest.roots.filter(root => ids.has(root.id));
+        const Icon = unassigned ? Inbox : category ? Folder : GitBranch;
+        return <Group key={group.id} groupKey={group.id} title={group.title} icon={<Icon size={14} className="shrink-0 text-slate-400" />}
+          roots={roots} count={roots.length} children={forest.children} collapsedMap={props.collapsedMap}
+          selectedId={props.selectedId} selectedKey={props.selectedKey} ctx={props.ctx} onSelectCategory={props.onSelectCategory}
+          categoryId={category ? (unassigned ? null : group.id) : undefined}
+          onRename={category && !unassigned ? title => props.onRenameCategory(group.id, title) : undefined}
+          onDropCategory={category ? props.onDropCategory : undefined} />;
       })}
     </div>
   );

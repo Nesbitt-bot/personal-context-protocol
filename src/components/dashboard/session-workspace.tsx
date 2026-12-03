@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionActivityLight } from '@/lib/presence';
 import { useLights, PresenceLight } from '@/components/presence';
 
 import { useEffect, useState } from 'react';
@@ -188,7 +189,7 @@ export function SessionWorkspace({
   return (
     <section className="min-h-0 min-w-0 bg-white dark:bg-slate-950">
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <header className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+        <header data-presence={selectedSession && sessionActivityLight(lights, selectedSession.id) || undefined} className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
           {error && <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">{error}</div>}
           {status && <div className="mb-3 flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"><Check size={16} /><span>{status}</span></div>}
 
@@ -206,8 +207,8 @@ export function SessionWorkspace({
             <>
               {/* Row 1: title (left), live last activity (right). */}
               <div className="flex items-baseline justify-between gap-4">
-                <h2 data-presence={lights.sessions[selectedSession.id]} className="min-w-0 truncate text-xl font-semibold text-slate-950 dark:text-white" title={selectedSession.title}>
-                  <PresenceLight state={lights.sessions[selectedSession.id]} />{selectedSession.title}
+                <h2 className="min-w-0 truncate text-xl font-semibold text-slate-950 dark:text-white" title={selectedSession.title}>
+                  <PresenceLight state={sessionActivityLight(lights, selectedSession.id)} />{selectedSession.title}
                 </h2>
                 <button
                   className="shrink-0 text-sm text-slate-500 hover:text-sky-600 dark:text-slate-400 dark:hover:text-sky-300"

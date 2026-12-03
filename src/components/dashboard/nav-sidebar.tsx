@@ -4,6 +4,8 @@ import { useLights, PresenceLight } from '@/components/presence';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ChevronRight, Folder, FolderPlus, Inbox, MessageSquare, Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { activityGroups } from '@/lib/activity-groups';
+import { sessionActivityLight } from '@/lib/presence';
 import { Session, Topic } from './types';
 import { SessionSearch } from '../session-search';
 import { ContextMenu, ContextMenuItem } from './context-menu';
@@ -88,6 +90,7 @@ export function NavSidebar({
   }, [sessions, query]);
 
   // Active (non-archived) topics only; archived ones go to Trash.
+  const lights = useLights();
   const activeTopics = useMemo(() => topics.filter((t) => !t.archived), [topics]);
   const archivedTopics = useMemo(() => topics.filter((t) => t.archived), [topics]);
 
@@ -96,18 +99,11 @@ export function NavSidebar({
     for (const s of visibleSessions) map.set(s.topic_id ?? UNCATEGORIZED, [...(map.get(s.topic_id ?? UNCATEGORIZED) || []), s]);
     return map;
   }, [visibleSessions]);
-
   const activeSessions = useMemo(() => visibleSessions.filter((s) => !s.archived), [visibleSessions]);
   const archivedSessions = useMemo(() => visibleSessions.filter((s) => s.archived), [visibleSessions]);
-  const uncategorizedActive = useMemo(() => activeSessions.filter((s) => !s.topic_id), [activeSessions]);
-  // Under each active topic, only show non-archived sessions. Archived ones go to Trash.
-  const byTopicActive = useMemo(() => {
-    const map = new Map<string, Session[]>();
-    for (const s of activeSessions) {
-      if (s.topic_id) map.set(s.topic_id, [...(map.get(s.topic_id) || []), s]);
-    }
-    return map;
-  }, [activeSessions]);
+  const groups = activityGroups([...activeTopics, { id: UNCATEGORIZED, title: 'Uncategorized' }], activeSessions,
+    s => [s.topic_id ?? UNCATEGORIZED], s => Math.max(Date.parse(s.last_message_at ?? s.updated_at ?? s.created_at), lights.sessionSeenAt[s.id] ?? 0));
+  const topicById = new Map(activeTopics.map(t => [t.id, t]));
 
   function pressHandlers(items: ContextMenuItem[]) {
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -188,12 +184,12 @@ export function NavSidebar({
     };
   }
 
-  const lights = useLights();
   function renderSession(s: Session) {
     return (
       <button
         key={s.id}
-        data-presence={lights.sessions[s.id]}
+        data-presence={sessionActivityLight(lights, s.id)}
+        aria-current={selectedSessionId === s.id || undefined}
         draggable={!s.archived}
         onDragStart={() => dragStart(s.id)}
         onDragEnd={dragEnd}
@@ -204,7 +200,7 @@ export function NavSidebar({
         type="button"
         {...pressHandlers(sessionItems(s))}
       >
-        <PresenceLight state={lights.sessions[s.id]} /><MessageSquare size={15} className="shrink-0 opacity-70" />
+        <PresenceLight state={sessionActivityLight(lights, s.id)} /><MessageSquare size={15} className="shrink-0 opacity-70" />
         <span className="min-w-0 flex-1 truncate">{s.title}</span>
       </button>
     );
@@ -290,9 +286,11 @@ export function NavSidebar({
           <div className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-500 dark:bg-slate-900 dark:text-slate-400">Loading...</div>
         ) : (
           <>
-            {renderGroup(UNCATEGORIZED, 'Uncategorized', <Inbox size={15} className="shrink-0 opacity-70" />, uncategorizedActive)}
-            {activeTopics.map((t) => renderGroup(t.id, t.title, <Folder size={15} className="shrink-0 opacity-70" />, byTopicActive.get(t.id) || [], topicItems(t), true, true))}
-            {activeTopics.length === 0 && uncategorizedActive.length === 0 && activeSessions.length === 0 && (
+            {groups.map(g => {
+              const topic = topicById.get(g.id);
+              return renderGroup(g.id, g.title, topic ? <Folder size={15} /> : <Inbox size={15} />, g.items, topic && topicItems(topic), true, Boolean(topic));
+            })}
+            {groups.length === 0 || groups.every(g => g.items.length === 0) && (
               <div className="rounded-md border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Start a new session or topic.</div>
             )}
           </>
@@ -314,7 +312,7 @@ export function NavSidebar({
                   <Folder size={15} className="shrink-0 opacity-50" />
                   <span className="min-w-0 flex-1 truncate line-through">{t.title}</span>
                 </button>
-                {isOpen && <div className="ml-3 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">{(byTopic.get(t.id) || []).map(renderSession)}</div>}
+                {isOpen && <div className="ml-3 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">{visibleSessions.filter(s => s.topic_id === t.id).map(renderSession)}</div>}
               </div>
             );
           })}

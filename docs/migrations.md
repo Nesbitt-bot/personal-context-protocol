@@ -249,3 +249,13 @@ No existing message or identity is rewritten. Blobs are backed up separately.
 `message_sync_keys` aliases external IDs to existing messages. The first ID-based replay does not update messages or change their ordinals. Both bootstrap paths register the additive table.
 
 Migration `024_user_picture` adds nullable `users.picture_url`; verified Casdoor logins refresh it. Existing accounts need not be backfilled.
+
+### 0026_sync_receipts
+
+Durable server-confirmed sync metadata (`sync_receipts`) is keyed by the PCP
+session and stable source key. It records provider, device, source fingerprint,
+source update time, confirmed cursor, attempt/confirmation timestamps, adapter
+deployment version, and a bounded state (`synced`, `queued`, `failed`,
+`conflict`, or `never`). It stores no transcript content or credentials. The
+manager lookup route exposes the current receipt, while adapter writers update
+it only after the remote cursor has been confirmed.

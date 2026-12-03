@@ -4,10 +4,9 @@ import { visibleProjectsFilter } from '@/lib/project-access';
 import type { UiActor } from './ui-auth';
 import { and, asc, count, desc, eq, isNotNull, max, ne, sql } from 'drizzle-orm';
 import { db } from './db';
-import { messages, projects, sessions, sessionPresence, taskProjects, taskResources, tasks, topics } from './schema';
+import { messages, projects, sessions, sessionPresence, syncReceipts, taskProjects, taskResources, tasks, topics } from './schema';
 import { boardIdFor, ensureBoard } from './task-store';
 import { sortTasks, type BoardView, type TaskDetail, type TaskItem, type TaskSession, type TaskSortKey, type SortDir } from './task-types';
-import { buildRecordingUrl } from './recording-url';
 
 /** Board reads use the same workspace scope as task search and direct links. */
 
@@ -226,7 +225,7 @@ function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-export async function taskDetail(actor: UiActor, id: string, baseUrl: string): Promise<TaskDetail | null> {
+export async function taskDetail(actor: UiActor, id: string): Promise<TaskDetail | null> {
   const [row] = await db.select().from(tasks).where(and(eq(tasks.id, id),visibleTasksFilter(actor))).limit(1);
   if (!row) return null;
 
@@ -267,8 +266,14 @@ export async function taskDetail(actor: UiActor, id: string, baseUrl: string): P
       project_id: sessions.projectId,
       agent_name: sessions.agentName,
       device_id: sessions.deviceId,
+      sync_state: syncReceipts.state,
+      sync_cursor: syncReceipts.cursor,
+      sync_confirmed_at: syncReceipts.confirmedAt,
+      sync_attempted_at: syncReceipts.attemptedAt,
+      sync_last_error: syncReceipts.lastError,
     })
     .from(sessions)
+    .leftJoin(syncReceipts, eq(syncReceipts.sessionId, sessions.id))
     .where(and(eq(sessions.taskId, id),visibleSessionsFilter(actor)))
     .orderBy(desc(sessions.lastMessageAt), desc(sessions.createdAt))
     .limit(500);
@@ -284,7 +289,6 @@ export async function taskDetail(actor: UiActor, id: string, baseUrl: string): P
     ]);
     const hostedMachine = s.device_id ?? asString(latest.metadata.device_id) ?? asString(latest.source.device_id) ?? asString(latest.metadata.merged_from_device) ?? asString(latest.metadata.machine);
     const agentName = s.agent_name ?? asString(latest.metadata.agent_name) ?? asString(latest.source.agent_name) ?? latest.provider;
-    const transcriptUrl = buildRecordingUrl(baseUrl, s.id);
     sessionsOut.push({
       id: s.id,
       title: s.title,
@@ -297,11 +301,12 @@ export async function taskDetail(actor: UiActor, id: string, baseUrl: string): P
       last_updated: s.last_message_at ? s.last_message_at.toISOString() : null,
       project_id: s.project_id,
       project_name: projectName,
-      resume_code: [
-        `# resume "${s.context_title || s.title}" (${s.id})`,
-        `curl -fsSL '${transcriptUrl}/transcript' -H 'Authorization: Bearer <session-access-token>'`,
-      ].join('\n'),
       session_url: `/dashboard?session=${encodeURIComponent(s.id)}`,
+      sync_state: (s.sync_state as TaskSession['sync_state']) ?? 'never',
+      sync_cursor: s.sync_cursor ?? 0,
+      sync_confirmed_at: s.sync_confirmed_at?.toISOString() ?? null,
+      sync_attempted_at: s.sync_attempted_at?.toISOString() ?? null,
+      sync_last_error: s.sync_last_error,
     });
   }
 

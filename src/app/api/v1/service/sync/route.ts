@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { syncTurnSchema } from '@/lib/validations';
 import { serviceInternalError, serviceRequest } from '@/lib/service-route';
 import { appendTurn } from '@/lib/turn-sync';
+import { upsertSyncReceipt } from '@/lib/sync-receipts';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,13 @@ export async function POST(request: NextRequest) {
       await attachMedia(ctx.grant!.homeSessionId, result.firstOrdinal + index, `${ctx.body.external_key}:m${index}`,
         media.filter((_, i) => inputs[i].message_index === index));
     }
+    await upsertSyncReceipt({
+      sessionId: result.sessionId,
+      sourceKey: `service:${ctx.body.session_key}`,
+      provider: ctx.credential.name.slice(0, 64),
+      cursor: result.messageCount,
+      state: 'synced',
+    });
     return NextResponse.json({
       success: true,
       duplicate: result.duplicate,

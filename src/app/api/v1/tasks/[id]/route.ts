@@ -6,7 +6,6 @@ import { logError } from '@/lib/logging';
 import { deleteTask, TaskError, updateTask } from '@/lib/task-store';
 import { taskDetail } from '@/lib/task-views';
 import { updateTaskSchema } from '@/lib/task-validations';
-import { resolveAppBaseUrl } from '@/lib/recording-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   try {
     const auth = await authenticateUi(request);
     if ('error' in auth) return authErrorResponse(auth);
-    const detail = await taskDetail(auth.actor, params.id, resolveAppBaseUrl(request.nextUrl.origin));
+    const detail = await taskDetail(auth.actor, params.id);
     if (!detail) return NextResponse.json({ error: `${consequence}: task administration / task lookup - task not found`, code: 'NOT_FOUND' }, { status: 404 });
     return NextResponse.json(detail);
   } catch (error) {

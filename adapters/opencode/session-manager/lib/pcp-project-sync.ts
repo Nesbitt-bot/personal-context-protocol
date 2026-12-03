@@ -53,6 +53,14 @@ export async function pushTranscript(entry: IndexEntry, config: PCP.Config, turn
   }
   entry.pcp = { identityVersion: 2, sessionID: remote.session_id, accessToken: remote.access_token ?? previous?.accessToken,
     turns: turns.length, fingerprint: entry.fingerprint, pushedAt: Date.now() }
+  await PCP.recordSyncReceipt(config, externalKey, {
+    provider: entry.kind,
+    device_id: entry.device,
+    source_fingerprint: entry.fingerprint,
+    source_updated_at: new Date(entry.modified).toISOString(),
+    cursor: turns.length,
+    state: 'synced',
+  })
   return { key: entry.key, externalKey, status: added ? 'pushed' as const : 'up-to-date' as const,
     sessionID: remote.session_id, projectID: registered.project.id, turns: turns.length, added, conflicts: context.conflicts }
 }

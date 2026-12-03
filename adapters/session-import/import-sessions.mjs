@@ -138,6 +138,13 @@ async function main() {
       const confirmed = await lookup(opts, token, key);
       const after = confirmed.message_count;
       if (after !== messages.length) throw new Error(`count mismatch after upload: remote ${after}, local ${messages.length}`);
+      await call(opts, token, 'POST', `/manager/sessions/by-key/${encodeURIComponent(key)}/sync-receipt`, {
+        provider: s.kind,
+        device_id: s.device || device || undefined,
+        source_updated_at: s.updated ? new Date(s.updated).toISOString() : undefined,
+        cursor: messages.length,
+        state: 'synced',
+      });
       await recordReceipt(opts.baseUrl, key, s, confirmed);
       bump(summary.remote, plan.action === 'create' ? 'uploaded_new' : 'uploaded_append');
       bump(summary.remote, 'messages_uploaded', messages.length - plan.from);

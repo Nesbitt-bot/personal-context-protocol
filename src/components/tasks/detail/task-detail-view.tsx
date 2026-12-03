@@ -158,6 +158,33 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
     setBusy(false);
   }
 
+  async function copyResume(session: TaskDetail['sessions'][number]): Promise<string | null> {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/v1/sessions/${encodeURIComponent(session.id)}/tokens`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...uiAuthHeaders() },
+        body: JSON.stringify({ name: 'Resume transcript', purpose: 'resume' }),
+      });
+      const data = await readJsonResponse(res, { consequence: 'Unable to create resume command', moduleProcess: 'task detail view / session resume token', fallbackCause: 'session token endpoint did not return JSON' });
+      if (!res.ok || data.error) {
+        setError(data.error || 'Unable to create resume command: task detail view / session resume token - request was rejected');
+        return null;
+      }
+      if (data.session_id !== session.id || typeof data.recording_url !== 'string' || !/^[a-f0-9]{64}$/.test(data.access_token ?? '')) {
+        throw Error('The token endpoint did not return a credential for the selected session');
+      }
+      // Copy one shell command; never interpolate a user-editable title or follow a redirect with a credential.
+      const url = `${data.recording_url}/transcript`.replaceAll("'", "'\\''");
+      return `curl --fail --silent --show-error --max-time 60 --header 'Authorization: Bearer ${data.access_token}' --url '${url}'`;
+    } catch (err) {
+      setError(diagnosticMessage({ consequence: 'Unable to create resume command', moduleProcess: 'task detail view / session resume token', cause: errorCause(err) }));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function generateLink(sessionId: string) {
     setBusy(true);
     try {
@@ -306,7 +333,7 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
 
           <section>
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Sessions ({detail.sessions.length})</h2>
-            <SessionsTable sessions={detail.sessions} onUnlink={unlinkSession} onGenerateLink={generateLink} busy={busy} />
+            <SessionsTable sessions={detail.sessions} onUnlink={unlinkSession} onGenerateLink={generateLink} onCopyResume={copyResume} busy={busy} />
             <div className="mt-3">
               <LinkSessionPanel onLink={linkSession} busy={busy} />
             </div>

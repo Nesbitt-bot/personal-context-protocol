@@ -170,7 +170,7 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     expect((await beat(tokens.reader,true,'synced')).status).toBe(403);
     expect((await beat(tokens.legacy,true,'synced')).status).toBe(204);
     expect((await call('presence','GET',{browser:adminBrowser})).body.sessions.ses_win_codex).toBe('live');
-    expect((await call('presence','GET',{browser:aliceBrowser})).body).toEqual({sessions:{},tasks:{}});
+    expect((await call('presence','GET',{browser:aliceBrowser})).body).toEqual({sessions:{},tasks:{},sessionSeenAt:{},taskSeenAt:{},asOf:expect.any(Number)});
     await raw`UPDATE session_presence SET seen_at=now()-interval '70 seconds' WHERE session_id='ses_win_codex'`;
     expect((await call('presence','GET',{browser:adminBrowser})).body.sessions.ses_win_codex).toBe('problem');
     expect((await beat(tokens.legacy,true,'unsynced',second)).status).toBe(204);

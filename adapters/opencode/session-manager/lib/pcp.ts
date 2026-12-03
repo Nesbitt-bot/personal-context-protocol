@@ -166,3 +166,12 @@ export function syncContext(config: Config, externalKey: string, body: unknown) 
 export function mergeMessages(config: Config, externalKey: string, device: string, messages: Array<Message & { external_id: string }>) {
   return manager<{ appended: number; duplicates: number }>(config, "POST", `/manager/sessions/by-key/${encodeURIComponent(externalKey)}/merge-messages`, { device_id: device, messages })
 }
+
+/** Record the confirmed source revision after the remote cursor has been checked. */
+export function recordSyncReceipt(config: Config, externalKey: string, body: {
+  provider: string; device_id?: string; source_fingerprint?: string; source_updated_at?: string;
+  cursor: number; state: "synced" | "queued" | "failed" | "conflict" | "never";
+  last_error?: string; deployment_version?: string;
+}) {
+  return manager<{ ok: boolean }>(config, "POST", `/manager/sessions/by-key/${encodeURIComponent(externalKey)}/sync-receipt`, body)
+}

@@ -260,6 +260,28 @@ export const sessionPresence = pgTable('session_presence', {
   seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => ({ pk: primaryKey({ columns: [table.sessionId, table.reporter] }) }));
 
+// Server-confirmed transcript sync state. Presence is deliberately separate:
+// a live agent may still have an unuploaded transcript, and a synced session
+// may be idle. One current receipt is retained per PCP session.
+export const syncReceipts = pgTable('sync_receipts', {
+  sessionId: text('session_id').primaryKey().references(() => sessions.id, { onDelete: 'cascade' }),
+  sourceKey: text('source_key').notNull().unique(),
+  provider: text('provider').notNull(),
+  deviceId: text('device_id'),
+  sourceFingerprint: text('source_fingerprint'),
+  sourceUpdatedAt: timestamp('source_updated_at', { withTimezone: true }),
+  cursor: integer('cursor').notNull().default(0),
+  state: text('state').notNull().default('synced'),
+  lastError: text('last_error'),
+  attemptedAt: timestamp('attempted_at', { withTimezone: true }).notNull().defaultNow(),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  deploymentVersion: text('deployment_version'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => ({
+  sourceKeyIdx: uniqueIndex('sync_receipts_source_key_idx').on(table.sourceKey),
+  stateIdx: index('sync_receipts_state_idx').on(table.state),
+}));
+
 // Session tokens
 export const sessionTokens = pgTable('session_tokens', {
   id: text('id').primaryKey(),

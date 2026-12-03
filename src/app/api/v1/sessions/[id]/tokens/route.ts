@@ -172,8 +172,9 @@ export async function POST(
       );
     }
 
-    const { can_rename_session } = validation.data;
-    const expiresIn = validation.data.expires_in || DEFAULT_EXPIRATION;
+    const resume = validation.data.purpose === 'resume';
+    const can_rename_session = !resume && validation.data.can_rename_session;
+    const expiresIn = resume ? '1h' : validation.data.expires_in || DEFAULT_EXPIRATION;
 
     // Verify session exists
     const [session] = await db
@@ -200,7 +201,8 @@ export async function POST(
     const token = generateToken();
     const salt = generateSalt();
     const tokenHash = await hashToken(token, salt);
-    const tokenId = createId('tok');
+    // The immutable ID distinguishes transcript-only credentials even after a user renames one.
+    const tokenId = createId(resume ? 'resume' : 'tok');
 
     await db.insert(sessionTokens).values({
       id: tokenId,
@@ -226,6 +228,10 @@ export async function POST(
     const baseUrl = resolveAppBaseUrl(request.nextUrl.origin);
     const recordingUrl = buildRecordingUrl(baseUrl, params.id);
 
+    if (resume) {
+      return NextResponse.json({ success: true, session_id: params.id, recording_url: recordingUrl,
+        access_token: token, expires_at: expiresAt?.toISOString() }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     // The token (and the instruction containing it) are returned ONLY here.
     return NextResponse.json({
       success: true,

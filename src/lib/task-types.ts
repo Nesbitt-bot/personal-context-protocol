@@ -76,9 +76,12 @@ export interface TaskSession {
   last_updated: string | null;
   project_id: string | null;
   project_name: string | null;
-  /** Shell snippet to copy and run on the hosting machine to resume. */
-  resume_code: string;
   session_url: string;
+  sync_state: 'synced' | 'queued' | 'failed' | 'conflict' | 'never';
+  sync_cursor: number;
+  sync_confirmed_at: string | null;
+  sync_attempted_at: string | null;
+  sync_last_error: string | null;
 }
 
 export interface TaskResource {
