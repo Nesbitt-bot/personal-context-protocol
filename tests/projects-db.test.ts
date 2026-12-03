@@ -170,7 +170,7 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     expect((await beat(tokens.reader,true,'synced')).status).toBe(403);
     expect((await beat(tokens.legacy,true,'synced')).status).toBe(204);
     expect((await call('presence','GET',{browser:adminBrowser})).body.sessions.ses_win_codex).toBe('live');
-    expect((await call('presence','GET',{browser:aliceBrowser})).body).toEqual({sessions:{},tasks:{},sessionSeenAt:{},taskSeenAt:{},asOf:expect.any(Number)});
+    expect((await call('presence','GET',{browser:aliceBrowser})).body).toEqual({sessions:{},sync:{},tasks:{},sessionSeenAt:{},taskSeenAt:{},asOf:expect.any(Number)});
     await raw`UPDATE session_presence SET seen_at=now()-interval '70 seconds' WHERE session_id='ses_win_codex'`;
     expect((await call('presence','GET',{browser:adminBrowser})).body.sessions.ses_win_codex).toBe('problem');
     expect((await beat(tokens.legacy,true,'unsynced',second)).status).toBe(204);
@@ -186,7 +186,7 @@ describe.skipIf(!enabled)('projects, workspaces and sync conflicts (database, up
     const exported = await cli.exportSessions(raw);
     expect(exported.has_projects).toBe(true);
     // Latest applied migration (schema_migrations versions sort lexically).
-    expect(exported.schema_version).toBe('025_board_ownership');
+    expect(exported.schema_version).toBe('026_sync_receipts');
     expect(exported.sessions.find((x: { id: string }) => x.id === 'ses_win_codex')).toEqual({ id: 'ses_win_codex', external_key: 'win-384de1b4:codex:019f', title: 'opencode:win-384de1b4:circtime [codex] deploy page', project_id: null, archived: false });
     expect(JSON.stringify(exported)).not.toContain('deploy via actions');
     // The transaction really is read-only.
