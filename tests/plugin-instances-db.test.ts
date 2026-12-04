@@ -1,0 +1,85 @@
+import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { NextRequest } from 'next/server';
+import postgres from 'postgres';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+const base = process.env.PCP_TEST_DATABASE_URL || '';
+const enabled = Boolean(base) && /test/i.test(new URL(base || 'postgres://x/none').pathname);
+const url = enabled ? new URL(base) : null;
+if (url) { url.pathname += '_plugins'; process.env.DATABASE_URL = url.toString(); }
+const config = { schema_version: 1, model: 'fixture-model', reasoning_effort: 'high', sync_enabled: true, poll_seconds: 30 };
+const native = '01a23d4e-3900-75b1-a4b1-98cfb79a3aef', fingerprint = 'a'.repeat(64);
+describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (PostgreSQL)', () => {
+  let raw: ReturnType<typeof postgres>;
+  let browser: { sessionValue: string; csrfValue: string };
+  let other: typeof browser;
+  let instances: typeof import('../src/app/api/v1/plugin-instances/route');
+  let checkin: typeof import('../src/app/api/v1/plugin/check-in/route');
+  let sync: typeof import('../src/app/api/v1/plugin/sync/route');
+  let handoff: typeof import('../src/app/api/v1/plugin/handoff/route');
+  let token: string, instanceId: string;
+  function req(body?: unknown, auth?: string | typeof browser, method = 'POST') {
+    const headers: Record<string,string> = {'content-type':'application/json'};
+    if (typeof auth === 'string') headers.authorization = `Bearer ${auth}`;
+    else if (auth) { headers.cookie = `__Host-pcp_session=${auth.sessionValue}`; headers['x-pcp-csrf']=auth.csrfValue; }
+    return new NextRequest('https://pcp.test/api/v1/plugin', {method,headers,...(body === undefined ? {} : {body:JSON.stringify(body)})});
+  }
+  beforeAll(async()=>{
+    const admin=postgres(base,{max:1,onnotice:()=>{}});
+    const name=url!.pathname.slice(1).replace(/"/g,'');
+    await admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await admin.unsafe(`CREATE DATABASE "${name}"`);await admin.end();
+    raw=postgres(url!.toString(),{max:2,onnotice:()=>{}});
+    for(let i=0;i<2;i++)execFileSync('node',['scripts/deploy-init.js'],{env:{...process.env,PCP_ADMIN_TOKEN:'x'.repeat(40)},stdio:'pipe'});
+    const {ensureDatabaseSchema}=await import('../src/lib/setup-schema');await ensureDatabaseSchema();
+    await raw`INSERT INTO users (id,oidc_issuer,oidc_sub,display_name) VALUES ('usr_plugin','https://idp.test','plugin','Plugin test'),('usr_other','https://idp.test','other','Other test')`;
+    const {createWebSession}=await import('../src/lib/web-session');
+    browser=await createWebSession('usr_plugin');other=await createWebSession('usr_other');
+    instances=await import('../src/app/api/v1/plugin-instances/route');checkin=await import('../src/app/api/v1/plugin/check-in/route');sync=await import('../src/app/api/v1/plugin/sync/route');handoff=await import('../src/app/api/v1/plugin/handoff/route');
+  },30000);
+  afterAll(async()=>{await raw?.end();});
+  it('enrollment requires browser and CSRF; credential is hashed and owner isolated',async()=>{
+    const body={label:'Fixture',device_id:'fixture',config};
+    expect((await instances.POST(req(body))).status).toBe(401);
+    expect((await instances.POST(req(body,{...browser,csrfValue:'wrong'}))).status).toBe(403);
+    const response=await instances.POST(req(body,browser));expect(response.status).toBe(201);
+    const data=await response.json();token=data.token;instanceId=data.id;
+    const [row]=await raw`SELECT token_hash FROM plugin_instances WHERE id=${instanceId}`;expect(row.token_hash).not.toContain(token);expect(row.token_hash).toHaveLength(64);
+    const list=await (await instances.GET(req(undefined,other,'GET'))).json();expect(list.instances).toHaveLength(0);
+    expect((await instances.PATCH(req({id:instanceId,revision:1,config},other,'PATCH'))).status).toBe(409);
+    expect((await instances.GET(req(undefined,token,'GET'))).status).toBe(401);
+  });
+  it('check-in accepts only instance reports and settings edits compare revisions',async()=>{
+    const report={protocol:1,plugin_version:'0.4.0',agent_version:'fixture',platform:'linux',capabilities:[],applied_revision:0,config_state:'pending',effective_model:null,diagnostics:[]};
+    expect((await checkin.POST(req(report,browser))).status).toBe(401);
+    expect((await checkin.POST(req({...report,config},token))).status).toBe(400);
+    expect((await checkin.POST(req(report,token))).status).toBe(200);
+    expect((await instances.PATCH(req({id:instanceId,revision:1,config},browser,'PATCH'))).status).toBe(200);
+    expect((await instances.PATCH(req({id:instanceId,revision:1,config},browser,'PATCH'))).status).toBe(409);
+  });
+  it('sync is idempotent, owner-bound and cannot hand off incomplete or edited records',async()=>{
+    const body={native_id:native,fingerprint,messages:[{external_id:'turn-one',role:'user',content:'hello',provider:'codex'}]};
+    const [first,second]=await Promise.all([sync.POST(req(body,token)),sync.POST(req(body,token))]);expect(first.status).toBe(200);expect(second.status).toBe(200);
+    const key=`fixture:codex:${native}`;
+    expect((await handoff.POST(req({source_key:key},token))).status).toBe(409);
+    expect((await sync.POST(req({...body,messages:[],expected_ids:['missing'],expected_hash:'a'.repeat(64)},token))).status).toBe(409);
+    const confirmed=await sync.POST(req({...body,messages:[],expected_ids:['turn-one'],expected_hash:createHash('sha256').update(JSON.stringify([['turn-one','user','hello']])).digest('hex')},token));expect(confirmed.status).toBe(200);
+    const result=await confirmed.json();expect(result.sync.state).toBe('synced');
+    expect(Number((await raw`SELECT count(*) AS n FROM messages WHERE session_id=${result.session_id}`)[0].n)).toBe(1);
+    const collision = await sync.POST(req({...body,messages:[{...body.messages[0],content:'different bytes'}]},token));
+    expect(collision.status).toBe(409);
+    expect((await handoff.POST(req({source_key:key},token))).status).toBe(409);
+    expect((await sync.POST(req({...body,messages:[],expected_ids:['turn-one'],expected_hash:createHash('sha256').update(JSON.stringify([['turn-one','user','hello']])).digest('hex')},token))).status).toBe(200);
+    const snapshot=await handoff.POST(req({source_key:key},token));expect(snapshot.status).toBe(200);expect((await snapshot.json()).transcript).toContain('hello');
+    await raw`UPDATE messages SET content='human edit' WHERE session_id=${result.session_id}`;
+    expect((await handoff.POST(req({source_key:key},token))).status).toBe(409);
+    await raw`UPDATE sessions SET owner_user_id='usr_other' WHERE id=${result.session_id}`;
+    expect((await sync.POST(req(body,token))).status).toBe(403);
+    expect((await handoff.POST(req({source_key:key},token))).status).toBe(404);
+  });
+  it('revoked credentials cannot check in or sync',async()=>{
+    expect((await instances.PATCH(req({id:instanceId,revision:2,revoke:true},browser,'PATCH'))).status).toBe(200);
+    expect((await checkin.POST(req({},token))).status).toBe(401);
+    expect((await sync.POST(req({},token))).status).toBe(401);
+  });
+});

@@ -575,3 +575,25 @@ Append what this round actually did below:
 - Escape, backdrop, and close-button behavior were checked with Chromium using
   mocked task responses. Direct `/tasks/:id` navigation remains available.
 - Typecheck and production build passed. No schema or API changes.
+
+## 2026-12-03 — Pull-only Codex instances (server 0.4.12 / plugin 0.4.0)
+
+- Added owner-scoped enrollment, revisioned remote settings, observed versions,
+  persistent diagnostic codes and revocation. PCP stores desired state; local
+  Codex applies defaults, polls and syncs. No remote host operation endpoint.
+- Migration 027 tested against disposable PostgreSQL, including repeated runtime
+  and deploy initialization. Existing credentials and session identity preserved.
+- Checked concurrent append deduplication, content/identity conflicts, final
+  source verification, snapshot integrity, owner isolation, CSRF and revocation.
+- Passed 381 unit tests, 74 database tests, all adapter suites, typecheck and
+  production build. Additional targeted regression run passed after final fixes.
+- Chromium checked authenticated enrollment, one-time credential display, revision
+  edits, and desktop/mobile Settings. Installed the packaged plugin using this
+  machine's Codex CLI in an isolated profile; HTTP checks verified config revision,
+  repeated turns, deduplication and snapshot handoff. Synced this conversation's
+  actual native transcript to the isolated server with 43 recorded turns; no native
+  transcript or provider configuration was changed by that check.
+- Versioned archive includes source SHA, capability manifest and checksums; tag
+  workflow publishes through GitHub Releases. Jenkins remains the server deployment
+  path. Production enrollment requires the user's OIDC connection; older unowned
+  sessions require the existing claim flow. No production enrollment is fabricated.
