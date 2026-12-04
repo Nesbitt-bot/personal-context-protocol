@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { db } from '@/lib/db';
 import { sql } from 'drizzle-orm';
 import { APP_VERSION } from '@/lib/version';
@@ -648,6 +650,11 @@ async function applySchema() {
   for (const statement of SCHEMA_STATEMENTS) {
     await db.execute(sql.raw(statement));
   }
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(21980, 30)`);
+    const [installed] = await tx.execute(sql`SELECT 1 FROM schema_migrations WHERE version = '030_notifications'`);
+    if (!installed) await tx.execute(sql.raw(await readFile(join(process.cwd(), 'drizzle/030_notifications.sql'), 'utf8')));
+  });
 
   await db.execute(sql`
     INSERT INTO schema_migrations (version, checksum)

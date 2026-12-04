@@ -8,7 +8,7 @@ if [[ ${PCP_SEARCH_GPU:-0} == 1 ]]; then COMPOSE+=(-f deploy/search-gpu.compose.
 # Never let PostgreSQL initialize an empty cluster by accident.
 timeout 2m bash deploy/jenkins/check_storage.sh
 timeout 4m "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 180 db
-timeout 5m "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 180 app
+timeout 5m "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 180 app notification-worker
 timeout 8m "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 300 search-indexer
 APP_ID=$("${COMPOSE[@]}" ps -q app)
 timeout 30s docker exec "$APP_ID" node deploy/jenkins/verify_runtime.js

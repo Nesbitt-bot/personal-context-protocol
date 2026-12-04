@@ -1,6 +1,6 @@
 import { visibleTasksFilter } from '@/lib/board-access';
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq, isNull, ne, or } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { visibleSessionsFilter } from '@/lib/session-access';
 import { db } from '@/lib/db';
@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
       id: sessions.id,
       taskId: sessions.taskId,
       state: sessionPresence.state,
+      activity: sessionPresence.activity,
       seenAt: sessionPresence.seenAt,
       syncState: syncReceipts.state,
       syncCursor: syncReceipts.cursor,
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
     .from(sessions)
     .leftJoin(sessionPresence, eq(sessions.id, sessionPresence.sessionId))
     .leftJoin(syncReceipts, eq(syncReceipts.sessionId, sessions.id))
-    .where(and(visibleSessionsFilter(auth.actor), or(isNull(sessionPresence.state), ne(sessionPresence.state, 'closed'))));
+    .where(visibleSessionsFilter(auth.actor));
   const parents =
     rows.length
       ? await db.select({ id: tasks.id, parentId: tasks.parentId }).from(tasks).where(visibleTasksFilter(auth.actor))
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest) {
     taskId: row.taskId,
     state: row.state ?? 'closed',
     seenAt: row.seenAt,
+    activity: row.activity,
     sync: {
       state: (row.syncState as 'synced' | 'queued' | 'failed' | 'conflict' | 'never' | null) ?? 'never',
       cursor: row.syncCursor ?? 0,

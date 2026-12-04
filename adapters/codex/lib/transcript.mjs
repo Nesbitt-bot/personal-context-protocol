@@ -36,6 +36,7 @@ export async function source(cfg, hook) {
 export async function track(cfg, hook) {
   const file = await source(cfg, hook);
   await atomic(join(cfg.stateDir, 'sessions', `${hook.session_id}.json`), JSON.stringify({ session_id: hook.session_id, transcript_path: file }));
+  return file;
 }
 export async function syncTranscript(cfg, hook, request = fetch) {
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(hook.session_id || '')) throw Error('INVALID_SESSION_ID');

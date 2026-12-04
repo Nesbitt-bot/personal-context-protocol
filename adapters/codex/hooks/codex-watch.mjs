@@ -1,37 +1,19 @@
-import { readFile, readlink, readdir, mkdir, writeFile, rename } from 'node:fs/promises';
+import { readFile, readlink, mkdir, writeFile, rename } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { indexEntries, reporter, settings, syncState } from './presence.mjs';
+import { complete, indexEntries, reporter, settings, syncState } from './presence.mjs';
 
 import { register } from './registration.mjs';
+import { completedTurn, findThreadWriter } from '../lib/local-activity.mjs';
 
 const dir = join(homedir(), '.local/state/pcp/codex-presence');
 function marker(id) {
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw Error('Invalid session ID');
   return join(dir, id);
-}
-// A shared app-server PID alone outlives individual threads. Require a file
-// descriptor for THIS thread, and never read any transcript or other FD contents.
-async function ownerFd(pid, id) {
-  const dir = `/proc/${pid}/fd`;
-  for (const fd of await readdir(dir)) {
-    const path = await readlink(`${dir}/${fd}`).catch(() => '');
-    if (path.endsWith(`/thread-writer-locks/${id}.lock`) || path.endsWith(`-${id}.jsonl`))
-      return { fd: `${dir}/${fd}`, path };
-  }
-}
-async function findOwner(id) {
-  let pid = process.ppid;
-  while (process.platform === 'linux' && pid > 1) {
-    const owner = await ownerFd(pid, id).catch(() => null);
-    if (owner) return owner;
-    const status = await readFile(`/proc/${pid}/status`, 'utf8').catch(() => '');
-    pid = Number(status.match(/^PPid:\s+(\d+)/m)?.[1]);
-  }
 }
 export async function launch(payload, remoteId, config, token) {
   const id = payload.session_id,
@@ -40,14 +22,9 @@ export async function launch(payload, remoteId, config, token) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await writeFile(`${file}.${run}`, run, { mode: 0o600 });
   await rename(`${file}.${run}`, file);
-  const owner = await findOwner(id);
-  const key = `${config.deviceId}:codex:${id}`;
-  if (!owner) {
-    // Without reliable thread-liveness evidence, never leave an idle worker
-    // making a dead thread green. Claim a conservative unsynced lease instead.
-    if (remoteId) await reporter(config, token, key, 'codex', run)('unsynced');
-    return false;
-  }
+  await writeFile(`${file}.activity`, 'idle', { mode: 0o600 });
+  const owner = await findThreadWriter(id);
+  if (!owner) return false;
   const worker = spawn(
     process.execPath,
     [fileURLToPath(import.meta.url), id, remoteId, run, owner.fd, owner.path, basename(payload.cwd || '')],
@@ -62,6 +39,18 @@ export async function close(id, config, token) {
   if (!run || run === 'closed') return;
   await writeFile(file, 'closed', { mode: 0o600 });
   await reporter(config, token, `${config.deviceId}:codex:${id}`, 'codex', run)('closed');
+}
+export async function updateActivity(payload, config, token) {
+  const id = payload.session_id;
+  const file = marker(id);
+  const run = await readFile(file, 'utf8').catch(() => '');
+  if (!run || run === 'closed') return;
+  const activity = payload.hook_event_name === 'UserPromptSubmit' ? 'working' : 'idle';
+  await writeFile(`${file}.activity`, activity, { mode: 0o600 });
+  if (activity === 'idle') {
+    const completion = await completedTurn(payload, payload.transcript_path).catch(() => undefined);
+    if (completion) await complete(config, token, id, completion);
+  }
 }
 async function watch([id, remoteId, run, fd, path, cwd]) {
   const { config, token } = await settings();
@@ -83,7 +72,8 @@ async function watch([id, remoteId, run, fd, path, cwd]) {
     );
     // Registration alone does not confirm a transcript is in sync.
     const state = await syncState(entry, remoteId);
-    const status = await report(state).catch(() => 0);
+    const activity = await readFile(`${marker(id)}.activity`, 'utf8').catch(() => '');
+    const status = await report(state, ['working', 'idle'].includes(activity) ? activity : undefined).catch(() => 0);
     if ([401, 403, 404, 405, 409].includes(status)) break;
     await sleep(20_000);
   }

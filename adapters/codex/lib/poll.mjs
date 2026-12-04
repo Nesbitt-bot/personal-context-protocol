@@ -2,10 +2,12 @@ import { join } from 'node:path';
 import { readdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { setInterval } from 'node:timers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { VERSION, CAPABILITIES, observations, call, json, diagnostic, locked } from './instance.mjs';
 import { applyConfig } from './config.mjs';
 import { syncTranscript } from './transcript.mjs';
+import { refreshAllActivity } from './bound-presence.mjs';
 const exec = promisify(execFile);
 
 export async function cycle(cfg, request = fetch) {
@@ -38,21 +40,28 @@ export async function cycle(cfg, request = fetch) {
     report = { ...report, applied_revision: desired.revision, config_state: 'applied', effective_model: null,
       ...await observations(cfg) };
     await call(cfg, 'check-in', report, request);
+    await refreshAllActivity(cfg, request).catch(() => {});
     return desired.config.poll_seconds;
   });
 }
 export async function watch(cfg) {
   await locked(join(cfg.stateDir, 'watch.lock'), async () => {
+    const heartbeat = setInterval(() => { void refreshAllActivity(cfg).catch(() => {}); }, 20_000);
+    heartbeat.unref();
     let interval = 30;
-    while (true) {
-      const requested = await json(join(cfg.stateDir, 'watch-version.json'), VERSION);
-      if (requested !== VERSION) return;
-      try { interval = await cycle(cfg) || interval; }
-      catch (error) {
-        if ([401,403].includes(error.status)) return; // revoked credentials stop the local poller
-        interval = Math.min(300, interval * 2);
+    try {
+      while (true) {
+        const requested = await json(join(cfg.stateDir, 'watch-version.json'), VERSION);
+        if (requested !== VERSION) return;
+        try { interval = await cycle(cfg) || interval; }
+        catch (error) {
+          if ([401,403].includes(error.status)) return; // revoked credentials stop the local poller
+          interval = Math.min(300, interval * 2);
+        }
+        await sleep(interval * 1000 + Math.floor(Math.random() * 3000));
       }
-      await sleep(interval * 1000 + Math.floor(Math.random() * 3000));
+    } finally {
+      clearInterval(heartbeat);
     }
   });
 }

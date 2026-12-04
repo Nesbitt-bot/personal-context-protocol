@@ -249,6 +249,20 @@ or rejected storage report failure. Limit: four files, six MiB total.
 Local files must be inside the responding agent's workspace. This path needs
 the inline-media OpenClaw gateway patch and AstrBot relay plugin 0.3.0.
 
+## Bark notifications
+
+Bark is the first AGENTS.md plugin capability moving into PCP. Under
+**Settings → Bark notifications**, add a Bark device key, select events, and
+send a test. PCP can send silent notifications for lost session connections,
+completed turns, task creation, renames, moves, and changes to task details
+such as deadline, importance, and stage.
+
+Upgrade the PCP Codex plugin to 0.4.4 to report bound sessions. Codex reports
+turn completion where the Stop hook provides a turn identity. Continuous
+Codex presence requires a verified Linux thread writer. OpenCode reports
+presence through its PCP presence plugin. After a successful test, turn off
+matching notifications in the legacy Bark plugin to avoid duplicate pushes.
+
 ## Delegated coding progress (0.4.3)
 
 After a broker agent spawns an OpenCode ACP run, openclaw-pcp registers a

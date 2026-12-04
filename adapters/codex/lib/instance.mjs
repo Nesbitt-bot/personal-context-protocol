@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-export const VERSION = '0.4.3';
+export const VERSION = '0.4.4';
 export const CAPABILITIES = ['settings.pull.v1', 'session.merge.v1', 'sync.receipt.v1', 'diagnostics.codes.v1'];
 export const defaultConfig = process.env.PCP_INSTANCE_CONFIG || join(homedir(), '.config/pcp/instance.json');
 export async function atomic(file, value) {
@@ -29,9 +29,9 @@ export async function load(file = defaultConfig) {
   return { ...cfg, configFile: file, codexHome: cfg.codexHome || process.env.CODEX_HOME || join(homedir(), '.codex'),
     stateDir: cfg.stateDir || join(homedir(), '.local/state/pcp/codex-instance') };
 }
-export async function call(cfg, route, body, request = fetch) {
+export async function call(cfg, route, body, request = fetch, timeout = 30_000) {
   const response = await request(`${origin(cfg.baseUrl)}/api/v1/plugin/${route}`, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
     headers: { authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   if (!response.ok) {

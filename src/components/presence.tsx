@@ -2,9 +2,9 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { uiAuthHeaders } from '@/lib/client-auth';
-import type { Light, Lights } from '@/lib/presence';
+import type { Connection, Light, Lights } from '@/lib/presence';
 
-const empty: Lights = { sessions: {}, sync: {}, tasks: {}, sessionSeenAt: {}, taskSeenAt: {}, asOf: 0 };
+const empty: Lights = { sessions: {}, connection: {}, sync: {}, tasks: {}, sessionSeenAt: {}, taskSeenAt: {}, asOf: 0 };
 const Presence = createContext(empty);
 
 /** One lightweight poll per page, independent of task drafts and the transcript. */
@@ -68,4 +68,15 @@ export function PresenceLight({ state, task = false }: { state?: Light; task?: b
       className={`pcp-light ${state === 'problem' ? 'pcp-problem' : task ? 'pcp-task-live' : 'pcp-session-live'}`}
     />
   );
+}
+
+const connectionLabels: Record<Connection, string> = {
+  working: 'Working', idle: 'Idle', connected: 'Connected', lost: 'Connection lost', closed: 'Closed',
+};
+
+export function SessionConnectionStatus({ connection }: { connection?: Connection }) {
+  if (!connection) return null;
+  return <span className={`text-xs ${connection === 'lost' ? 'text-rose-700 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300'}`}>
+    {connectionLabels[connection]}
+  </span>;
 }

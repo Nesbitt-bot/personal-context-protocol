@@ -1,5 +1,6 @@
 /** OpenCode server plugin. Install as described in the README. Shares only
  * identity and state with PCP, never transcript contents or the local index. */
+import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { indexEntries, settings, syncState, importedRevision, reporter } from './hooks/presence.mjs';
 
@@ -61,8 +62,11 @@ export const PcpPresence = async ({ client, directory }, deps = {}) => {
       const info = (await client.session.get({ path: { id } })).data;
       state = await importedRevision(config.baseUrl, slot.key, id, info?.time?.updated, slot.remoteId);
     }
-    const status = await slot.report(state);
+    const completion = slot.completions?.[0];
+    const status = await slot.report(state, slot.busy ? 'working' : 'idle', completion);
+    if (status === 204 && completion) slot.completions.shift();
     if (status === 409) active.delete(id);
+    else if (!slot.busy && selected !== id && !slot.completions?.length) await close(id);
   }
   async function tick(ids) {
     if (!ids.length || disposed) return;
@@ -117,16 +121,18 @@ export const PcpPresence = async ({ client, directory }, deps = {}) => {
           selected = id;
           if (prev !== id && prev && !active.get(prev)?.busy) await close(prev);
         } else if (event.type === 'session.status' || event.type === 'session.idle') {
-          const busy = event.type === 'session.status' && p.status?.type !== 'idle';
-          if (!busy && selected !== id) {
-            await close(id);
+          const busy = event.type === 'session.status' && ['busy', 'retry'].includes(p.status?.type);
+          const slot = active.get(id);
+          if (!busy && !slot) return;
+          if (slot) {
+            if (busy && !slot.busy) slot.turn = randomUUID();
+            if (!busy && slot.busy && slot.turn) (slot.completions ??= []).push(slot.turn);
+            const changed = slot.busy !== busy;
+            slot.busy = busy;
+            if (changed) await tick([id]);
             return;
           }
-          if (active.has(id)) {
-            active.get(id).busy = busy;
-            return;
-          }
-          active.set(id, { busy });
+          active.set(id, { busy, turn: randomUUID() });
         } else return;
         if (!active.has(id)) active.set(id, { busy: false });
         await tick([id]);

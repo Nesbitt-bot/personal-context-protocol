@@ -56,3 +56,70 @@ test('OpenCode selection reuses imported Codex identity; disposal closes its lea
   await plugin.dispose();
   assert.deepEqual(events.map(e=>[e.reporter,e.state,e.start]),[['opencode','unsynced',true],['opencode','closed',false]]);
 });
+
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { atomic } from './lib/instance.mjs';
+import { refreshActivity, trackActivity } from './lib/bound-presence.mjs';
+
+test('bound Codex publishes only verified live leases and retains a completion across a network failure', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'pcp-bound-presence-'));
+  const config = { ...cfg, stateDir, token: 'fixture' };
+  const id = event.session_id;
+  const activityFile = join(stateDir, 'activity', `${id}.json`);
+  const run = '601101fa-81ad-4aa5-9cc6-bd4f4a90f53b';
+  const settings = { instance_id: 'test' };
+  const calls = [];
+  let live = false, fail = false;
+  const request = async (_, opts) => {
+    calls.push(JSON.parse(opts.body));
+    return fail ? new Response(null, { status: 503 }) : Response.json({ lease_accepted: true });
+  };
+  const refresh = () => refreshActivity(config, id, settings, request, { writerIsLive: () => live });
+  try {
+    await atomic(activityFile, JSON.stringify({ run, owner: {}, activity: 'working' }));
+    await refresh();
+    assert.equal(calls.length, 0);
+    live = true;
+    await refresh();
+    assert.deepEqual(calls[0].lease, { run, start: true, state: 'unsynced', activity: 'working' });
+    await trackActivity(config, { ...event, hook_event_name: 'Stop', turn_id: 'turn-1' });
+    fail = true;
+    await assert.rejects(refresh(), /503/);
+    fail = false;
+    await refresh();
+    assert.deepEqual(calls[1], calls[2]);
+    assert.deepEqual(calls[2].completions, ['turn-1']);
+    assert.equal(calls[2].lease.activity, 'idle');
+    await trackActivity(config, { ...event, hook_event_name: 'SessionEnd' });
+    live = false;
+    await refresh();
+    assert.deepEqual(calls[3].lease, { run, start: false, state: 'closed' });
+    assert.deepEqual(calls[3].completions, []);
+    await refresh();
+    assert.equal(calls.length, 4);
+  } finally {
+    await rm(stateDir, { recursive: true, force: true });
+  }
+});
+
+test('OpenCode reports work immediately and emits one completion for a busy-to-idle transition', async () => {
+  const sent = [];
+  const plugin = await PcpPresence({ directory: '/repo', client: { session: { get: async () => ({ data: { id: 'oc' } }) } } }, {
+    settings: async () => ({ config: cfg, token: 'fake' }), indexEntries: async () => [],
+    request: async (_, opts) => {
+      if (opts.method === 'GET') return Response.json({ found: true, session_id: 'ses1' });
+      sent.push(JSON.parse(opts.body));
+      return new Response(null, { status: 204 });
+    },
+  });
+  const publish = (type, status) => plugin.event({ event: { type, properties: { sessionID: 'oc', status: { type: status } } } });
+  await publish('tui.session.select');
+  await publish('session.status', 'busy');
+  await publish('session.status', 'idle');
+  await publish('session.idle');
+  await plugin.dispose();
+  assert.deepEqual(sent.map(call => call.activity), ['idle', 'working', 'idle', undefined]);
+  assert.equal(sent.filter(call => call.completion_id).length, 1);
+});

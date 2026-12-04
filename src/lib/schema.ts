@@ -257,6 +257,8 @@ export const sessionPresence = pgTable('session_presence', {
   reporter: text('reporter').notNull(),
   runId: text('run_id').notNull(),
   state: text('state').notNull(),
+  activity: text('activity').$type<'working' | 'idle'>(),
+  expiredAt: timestamp('expired_at', { withTimezone: true }),
   seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => ({ pk: primaryKey({ columns: [table.sessionId, table.reporter] }) }));
 

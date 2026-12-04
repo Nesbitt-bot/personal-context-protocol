@@ -156,3 +156,11 @@ Session search uses the private Compose services described in [Docker deployment
 Plugin tags `pcp-codex-v*` trigger `.github/workflows/plugin-release.yml` to test
 and publish versioned archives/checksums through GitHub Releases. Server deployment
 continues through Jenkins on `main`. See [release procedure](releases/codex-0.4.0.md).
+
+## Bark notification worker
+
+Run `node scripts/notification-worker.js` on an always-on host for event
+notifications and heartbeat expiry. Set `PCP_NOTIFICATION_APP_URL` to the
+PCP HTTPS origin and use the same `PCP_INSTANCE_SECRET` as the app. Docker
+Compose starts the worker alongside PCP. Keep the instance secret stable to
+preserve access to saved Bark device keys.

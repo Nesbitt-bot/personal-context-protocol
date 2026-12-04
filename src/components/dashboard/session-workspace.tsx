@@ -1,7 +1,7 @@
 'use client';
 
 import { sessionActivityLight } from '@/lib/presence';
-import { useLights, PresenceLight } from '@/components/presence';
+import { useLights, PresenceLight, SessionConnectionStatus } from '@/components/presence';
 
 import { useEffect, useState } from 'react';
 import { Archive, Check, ClipboardPaste, KeyRound, Lock, RotateCcw, Settings2, Shield, ShieldAlert } from 'lucide-react';
@@ -209,6 +209,7 @@ export function SessionWorkspace({
               <div className="flex items-baseline justify-between gap-4">
                 <h2 className="min-w-0 truncate text-xl font-semibold text-slate-950 dark:text-white" title={selectedSession.title}>
                   <PresenceLight state={sessionActivityLight(lights, selectedSession.id)} />{selectedSession.title}
+                  <span className="ml-2"><SessionConnectionStatus connection={lights.connection[selectedSession.id]} /></span>
                 </h2>
                 <button
                   className="shrink-0 text-sm text-slate-500 hover:text-sky-600 dark:text-slate-400 dark:hover:text-sky-300"

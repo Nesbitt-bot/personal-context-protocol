@@ -1,3 +1,5 @@
+const { readFile } = require('node:fs/promises');
+const { join } = require('node:path');
 const crypto = require('crypto');
 const { promisify } = require('util');
 const postgres = require('postgres');
@@ -601,6 +603,11 @@ async function main() {
     for (const statement of schemaStatements(VERSION)) {
       await sql.unsafe(statement);
     }
+    await sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(21980, 30)`;
+      const [installed] = await tx`SELECT 1 FROM schema_migrations WHERE version = '030_notifications'`;
+      if (!installed) await tx.unsafe(await readFile(join(__dirname, '../drizzle/030_notifications.sql'), 'utf8'));
+    });
 
     await sql`
       INSERT INTO schema_migrations (version, checksum)

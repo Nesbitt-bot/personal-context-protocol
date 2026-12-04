@@ -932,17 +932,55 @@ for an existing session. Use a global or matching folder token with
 `create_sessions`. Send `reporter` (`codex` or `opencode`), a random UUID `run`,
 `start` (true for the first report of a new run), and `state` (`synced`,
 `unsynced`, or `closed`). The server timestamps arrival. Renew every 20 seconds;
-close only on a normal exit. Success is 204. A 409 means the lease ended or a
-new run replaced this one: stop that worker, do not reclaim the lease.
+close on a normal exit. A heartbeat may include `activity` (`working` or
+`idle`) and a stable `completion_id` for a finished turn. A completion can
+also be posted with just `reporter` and `completion_id`. Success is 204.
+A 409 means the lease ended or a new run replaced this one. Stop renewing it.
+
+`POST /api/v1/plugin/presence` accepts bound Codex instance credentials. Send
+`native_id`, an optional `lease` (`run`, `start`, `state`, optional `activity`),
+and up to 32 stable `completions`. A report must include a lease or completions.
+The instance can report only for its own device-scoped session with sync enabled.
+A `synced` lease requires `source_fingerprint` matching PCP's confirmed receipt.
+The response contains `lease_accepted`, which is false for a superseded lease.
+Repeated completion IDs are recorded once per session and reporter.
 
 `GET /api/v1/presence` is an authenticated, non-cacheable UI snapshot. It maps
 visible session IDs to sync health (`live` or `problem`) and visible task IDs to
 fresh activity (`live` or absent). `sessionSeenAt` and `taskSeenAt` carry the
 latest non-closed heartbeat in milliseconds; `asOf` is the server clock for the
 snapshot. Fresh activity lasts 65 seconds. A closed or never-monitored session
-is neutral. Only the task's session table displays the sync warning. The
+is neutral in the activity lights. `connection` maps monitored sessions to
+`working`, `idle`, `connected`, `lost`, or `closed`. When several reporters
+cover a session, any fresh lease takes precedence over expired or closed leases.
+Only the task's session table displays the sync warning. The
 dashboard and task ancestors show live activity independently of transcript
 sync.
+
+### Bark notifications
+
+`GET /api/v1/notifications` returns `{ configured, subscriptions }` for the
+signed-in user. `PUT /api/v1/notifications` replaces `subscriptions` and can
+set or replace `device_key`. Omit the key to keep the saved device. `DELETE
+/api/v1/notifications` removes the device and clears its pending notifications.
+The key is write-only and encrypted at rest. Settings require a PCP account
+and the normal UI CSRF protection for writes.
+
+- `session.connection_lost` fires when the last active reporter lease expires.
+- `session.completed` fires when a local client reports a completed turn.
+- `task.created`, `task.renamed`, `task.moved` cover creation, title changes,
+  and moves across categories or parent tasks.
+- `task.updated` covers deadlines, importance, stage, descriptions, expected
+  turns, and projects. One update groups the names of the changed fields.
+
+`POST /api/v1/notifications/test` sends a rate-limited test to the saved device.
+
+`POST /api/v1/notifications/dispatch` is for the PCP notification worker and
+requires its derived service credential. It records expired leases, claims
+pending deliveries, and checks the subscriber's current access. Docker Compose
+runs the worker automatically. Other hosting setups can run
+`node scripts/notification-worker.js` with `PCP_NOTIFICATION_APP_URL` pointing
+to the PCP origin and `PCP_INSTANCE_SECRET` matching the server.
 
 Dashboard categories and sprintboard topic/project groups rank by their most
 recently active session, including heartbeat activity. Empty groups follow

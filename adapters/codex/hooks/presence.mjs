@@ -43,18 +43,26 @@ export async function syncState(entry, remoteId, fileStat = stat) {
   }
 }
 
-export function reporter(config, token, key, kind, run = randomUUID(), request = fetch) {
+function postPresence(config, token, key, body, request = fetch) {
   const url = new URL(`/api/v1/manager/sessions/by-key/${encodeURIComponent(key)}/presence`, config.baseUrl);
   if (url.protocol !== 'https:') throw Error('PCP requires HTTPS');
+  return request(url, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(4500),
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function complete(config, token, id, completion_id) {
+  await postPresence(config, token, `${config.deviceId}:codex:${id}`, { reporter: 'codex', completion_id });
+}
+
+export function reporter(config, token, key, kind, run = randomUUID(), request = fetch) {
   let started = false;
-  return async (state) => {
-    const res = await request(url, {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(4500),
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reporter: kind, run, state, start: !started && state !== 'closed' }),
-    });
+  return async (state, activity, completion_id) => {
+    const res = await postPresence(config, token, key, { reporter: kind, run, state, activity, completion_id,
+      start: !started && state !== 'closed',
+    }, request);
     if (res.ok) started = true;
     return res.status;
   };

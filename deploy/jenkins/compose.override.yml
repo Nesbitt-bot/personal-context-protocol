@@ -9,5 +9,7 @@ services:
       PCP_BUILD_TARGET: jenkins
   broker:
     image: ${PCP_IMAGE:?Run prepare_env.py before deployment}
+  notification-worker:
+    image: ${PCP_IMAGE:?Run prepare_env.py before deployment}
   search-indexer:
     image: ${PCP_IMAGE:?Run prepare_env.py before deployment}

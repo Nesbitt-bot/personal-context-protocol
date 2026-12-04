@@ -387,6 +387,16 @@ Audit trail for all actions.
 - `topic.archived`
 - `user.authenticated`
 
+### Bark subscriptions and session activity
+
+Migration 030 adds `notification_settings` with one encrypted Bark device key
+and a list of subscribed events per user. `notification_deliveries` is a
+transactional queue containing the recipient, event type, object ID, changed
+field names, and retry metadata. The worker checks current object access
+before retrieving a title for delivery. `notification_completions` deduplicates
+stable provider turn IDs per session and reporter. `session_presence.activity`
+tracks local work or idle state, and `expired_at` records a handled expiry.
+
 ### schema_migrations
 
 Track applied migrations.

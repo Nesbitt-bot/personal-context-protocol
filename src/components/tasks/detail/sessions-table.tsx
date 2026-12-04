@@ -1,6 +1,6 @@
 'use client';
 
-import { useLights, PresenceLight } from '@/components/presence';
+import { useLights, PresenceLight, SessionConnectionStatus } from '@/components/presence';
 
 import { useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, Link2, Unlink } from 'lucide-react';
@@ -62,6 +62,7 @@ function SessionRow({ session, onUnlink, onGenerateLink, onCopyResume, busy }: {
     >
       <td className="whitespace-nowrap px-3 py-2">
         <PresenceLight state={lights.sessions[session.id]} />{lights.sessions[session.id] === 'problem' && <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Live warning</span>}<span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${HEALTH_STYLE[session.health]}`}>{session.health}</span>
+        <span className="ml-2"><SessionConnectionStatus connection={lights.connection[session.id]} /></span>
         <span className={`ml-2 text-[10px] font-semibold uppercase tracking-wide ${SYNC_STYLE[sync.state]}`} title={sync.lastError || undefined}>Sync: {sync.state}</span>
       </td>
       <td className="max-w-[12rem] truncate px-3 py-2 text-sm text-slate-700 dark:text-slate-200" title={session.hosted_machine ?? undefined}>{session.hosted_machine || '—'}</td>

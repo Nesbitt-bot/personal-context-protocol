@@ -12,14 +12,14 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 FROM base AS builder
-ARG APP_VERSION=0.4.16
+ARG APP_VERSION=0.4.17
 ENV PCP_VERSION=$APP_VERSION
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
 FROM base AS runner
-ARG APP_VERSION=0.4.16
+ARG APP_VERSION=0.4.17
 ARG GIT_COMMIT=""
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
@@ -33,7 +33,8 @@ LABEL org.opencontainers.image.title="personal-context-protocol" \
       org.opencontainers.image.description="Scoped AI session recording app"
 
 COPY package.json package-lock.json VERSION ./
-COPY scripts/project-version.js scripts/runtime-check.js scripts/deploy-init.js ./scripts/
+COPY scripts/project-version.js scripts/runtime-check.js scripts/deploy-init.js scripts/notification-worker.js ./scripts/
+COPY drizzle/030_notifications.sql ./drizzle/
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY deploy/jenkins/verify_runtime.js ./deploy/jenkins/verify_runtime.js

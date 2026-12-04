@@ -1,5 +1,7 @@
 'use client';
 
+import { NotificationSettingsPanel } from '@/components/notification-settings';
+
 import Link from 'next/link';
 import { PluginInstances } from '@/components/plugin-instances';
 import { useRouter } from 'next/navigation';
@@ -165,6 +167,7 @@ export default function SettingsPage() {
             either question previously meant probing the API by hand. */}
         {signedIn && !showRecoverySettings && <PluginInstances />}
         <DiagnosticsPanel enabled={signedIn} />
+        {signedIn && !showRecoverySettings && <NotificationSettingsPanel />}
 
         {signedIn && <section className="rounded-md border border-slate-200 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900">
           <h2 className="mb-2 text-lg font-semibold text-slate-950 dark:text-white">Preferences</h2>

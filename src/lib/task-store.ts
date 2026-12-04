@@ -212,7 +212,13 @@ export async function setTaskProjects(taskId: string, projectIds: string[], prim
   if (primaryProjectId && !ids.includes(primaryProjectId)) throw new TaskError('primary project must be one of the linked projects');
   await assertProjectIds(ids);
   return db.transaction(async (tx) => {
+    await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for('update');
+    const previous = await tx.select().from(taskProjects).where(eq(taskProjects.taskId, taskId));
+    const changes = previous.length !== ids.length || previous.some(row =>
+      !ids.includes(row.projectId) || row.isPrimary !== (row.projectId === primaryProjectId),
+    );
     await setTaskProjectsInternal(tx, taskId, ids, primaryProjectId, now);
+    if (changes) await tx.execute(sql`SELECT pcp_queue_notification('task.updated', ${taskId}, ARRAY['projects'])`);
     await audit(tx, 'task.projects_set', actor, { task_id: taskId, project_ids: ids, primary_project_id: primaryProjectId }, now);
     return ids;
   });
