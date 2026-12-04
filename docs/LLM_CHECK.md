@@ -646,3 +646,17 @@ Append what this round actually did below:
 - Historical release notes retained. Current README/protocol/data model documented;
   no secret files, unrelated changes or new ports in deployment. Sphinx skipped:
   sphinx-build is not installed. Existing plugins require local upgrade to 0.4.3.
+
+## 2026-12-04 — Approval returns to connected instances (server 0.4.16)
+
+- Successful browser approval now replaces the approval page with Settings and
+  scrolls to the added instance. A per-tab, consumed marker highlights that row
+  for eight seconds; reload, Back/Forward and periodic refresh do not replay it.
+- Instance lists sort by last check-in descending, never-seen rows last, with
+  creation time and ID as stable tie breakers. Owner isolation is preserved.
+- Passed typecheck, production build and all 463 Vitest tests on disposable
+  PostgreSQL. Chromium exercised real approval, delayed list loading, the correct
+  highlighted row, ordering, timer expiry, polling, reload, history and mobile
+  overflow. No migration or plugin release is required for this server UI change.
+- README and protocol/user docs updated; no deployment ports or credentials
+  changed. Historical release notes and the separate Access control task retained.

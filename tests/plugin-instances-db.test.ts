@@ -126,6 +126,21 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     execFileSync('node',['scripts/deploy-init.js'],{env:{...process.env,PCP_ADMIN_TOKEN:'x'.repeat(40)},stdio:'pipe'});
     expect((await raw`SELECT * FROM plugin_instances WHERE id=${instanceId}`)[0]).toEqual(after);
   });
+  it('lists instances by last activity, with never-seen devices last and stable ties',async()=>{
+    const ids:string[]=[];
+    for(const device of ['recent','older','unseen','tie']) {
+      const response=await instances.POST(req({label:device,device_id:device,config},browser));
+      expect(response.status).toBe(201);ids.push((await response.json()).id);
+    }
+    await raw`UPDATE plugin_instances SET last_seen_at='2026-12-04T12:00:00Z',created_at='2026-12-01T12:00:00Z' WHERE id=${ids[0]}`;
+    await raw`UPDATE plugin_instances SET last_seen_at='2026-12-03T12:00:00Z',created_at='2026-12-02T12:00:00Z' WHERE id=${ids[1]}`;
+    await raw`UPDATE plugin_instances SET last_seen_at=null,created_at='2026-12-04T12:00:00Z' WHERE id=${ids[2]}`;
+    await raw`UPDATE plugin_instances SET last_seen_at='2026-12-04T12:00:00Z',created_at='2026-12-02T12:00:00Z' WHERE id=${ids[3]}`;
+    const list=await (await instances.GET(req(undefined,browser,'GET'))).json();
+    expect(list.instances.map((row:{id:string})=>row.id).filter((id:string)=>ids.includes(id))).toEqual([ids[3],ids[0],ids[1],ids[2]]);
+    const otherList=await (await instances.GET(req(undefined,other,'GET'))).json();
+    expect(otherList.instances.some((row:{id:string})=>ids.includes(row.id))).toBe(false);
+  });
   it('revoked credentials cannot check in or sync',async()=>{
     expect((await instances.PATCH(req({id:instanceId,revision:2,revoke:true},browser,'PATCH'))).status).toBe(200);
     expect((await checkin.POST(req({},token))).status).toBe(401);
