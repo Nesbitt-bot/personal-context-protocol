@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { pluginInstances, events } from '@/lib/schema';
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   const rows = await db.select({ id: pluginInstances.id, device_id: pluginInstances.deviceId,
     label: pluginInstances.label, desired_config: pluginInstances.desiredConfig, revision: pluginInstances.revision,
     report: pluginInstances.report, last_seen_at: pluginInstances.lastSeenAt, revoked: pluginInstances.revoked,
-  }).from(pluginInstances).where(eq(pluginInstances.ownerUserId, auth.userId)).orderBy(desc(pluginInstances.createdAt));
+  }).from(pluginInstances).where(eq(pluginInstances.ownerUserId, auth.userId)).orderBy(sql`${pluginInstances.lastSeenAt} DESC NULLS LAST`, desc(pluginInstances.createdAt), desc(pluginInstances.id));
   return NextResponse.json({ instances: rows.map(row => ({ ...row, desired_config: normalizePluginConfig(pluginConfigSchema.parse(row.desired_config)) })), release: releaseInfo() }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 export async function POST(request: NextRequest) {

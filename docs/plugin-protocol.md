@@ -2,7 +2,8 @@
 
 
 `GET /api/v1/plugin-instances` lists only the signed-in user's instances and the
-recommended Codex release. `POST /api/v1/plugin-instances` enrolls `{label,
+recommended Codex release. Instances are ordered by last check-in (newest first),
+with never-seen instances last and creation time/ID breaking ties. `POST /api/v1/plugin-instances` enrolls `{label,
 device_id,config}` and returns a one-time `pcpi_` credential. `PATCH
 /api/v1/plugin-instances` accepts `{id,revision,config}` or `{id,revision,revoke:true}`;
 revision conflicts return 409. These browser endpoints require OIDC; mutations
