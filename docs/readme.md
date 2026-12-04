@@ -226,3 +226,8 @@ sync transcripts; the server stores settings, receipts and diagnostic codes.
 Plugin archives are published from version tags through GitHub Releases. Server
 changes deploy from `main` through the existing Jenkins pipeline. See the
 [Codex 0.4.0 release guide](releases/codex-0.4.0.md) for installation and limitations.
+
+Codex 0.4.1 adds browser-based device binding. The release installer starts login;
+a signed-in user approves the device, and the plugin stores its private credential
+without manual copying. Existing connections survive upgrades. Marketplace-only
+installs can run `pcp-instance.mjs login --base <PCP-origin>` from the plugin bundle.

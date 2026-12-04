@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
+import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { VERSION, CAPABILITIES, load, atomic, origin, defaultConfig, json, call, diagnostic } from '../lib/instance.mjs';
@@ -10,8 +11,19 @@ import { cycle, watch } from '../lib/poll.mjs';
 import { track } from '../lib/transcript.mjs';
 
 export async function main(args = process.argv.slice(2)) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { config: {type:'string'}, output:{type:'string'}, key:{type:'string'} } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { config: {type:'string'}, output:{type:'string'}, key:{type:'string'}, base:{type:'string'}, 'no-browser':{type:'boolean'} } });
   const command = positionals[0], file = values.config || defaultConfig;
+  if (command === 'bind' || command === 'login') {
+    let base = values.base || process.env.PCP_URL;
+    if (!base) base = (await json(join(process.env.HOME || '', '.config/pcp/codex.json'), {})).baseUrl;
+    if (!base && process.stdin.isTTY) { const ui=createInterface({input:process.stdin,output:process.stdout});base=await ui.question('PCP HTTPS origin: ');ui.close(); }
+    if (!base) throw Error('BIND_NEEDS_PCP_ORIGIN');
+    const {bind}=await import('../lib/bind.mjs');
+    await bind(base,file,{openBrowser:!values['no-browser']});
+    await load(file);
+    const child=spawn(process.execPath,[process.argv[1],'watch','--config',file],{detached:true,stdio:'ignore',windowsHide:true});child.unref();
+    return;
+  }
   if (command === 'enroll') {
     let input;
     if (process.stdin.isTTY) {
@@ -52,7 +64,7 @@ export async function main(args = process.argv.slice(2)) {
     } catch (e) { await diagnostic(cfg,'HANDOFF_UNVERIFIED'); throw e; }
   }
   if (command === 'status') { const settings = await json(join(cfg.stateDir,'settings.json'),null); console.info(JSON.stringify({version:VERSION,revision:settings?.revision,diagnostics:await json(join(cfg.stateDir,'diagnostics.json'),[])}));return; }
-  throw Error('Use enroll, once, watch, hook, status, or handoff --key SOURCE --output NEW_FILE');
+  throw Error('Use bind, enroll, once, watch, hook, status, or handoff --key SOURCE --output NEW_FILE');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(()=>{
   console.error('PCP synchronization incomplete: Codex plugin / local check-in - configuration, authentication, or transcript verification failed; inspect instance diagnostics.');process.exitCode=1;

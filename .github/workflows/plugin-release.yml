@@ -30,4 +30,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" dist/plugins/*.tar.gz dist/plugins/SHA256SUMS --verify-tag --title "Codex plugin ${RELEASE_TAG#pcp-codex-v}" --notes-file docs/releases/codex-0.4.0.md
+          gh release create "$RELEASE_TAG" dist/plugins/*.tar.gz dist/plugins/SHA256SUMS --verify-tag --title "Codex plugin ${RELEASE_TAG#pcp-codex-v}" --notes-file "docs/releases/codex-${RELEASE_TAG#pcp-codex-v}.md"

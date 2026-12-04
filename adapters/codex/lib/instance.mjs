@@ -3,9 +3,9 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.4.1';
 export const CAPABILITIES = ['settings.pull.v1', 'session.merge.v1', 'sync.receipt.v1', 'diagnostics.codes.v1'];
-export const defaultConfig = join(homedir(), '.config/pcp/instance.json');
+export const defaultConfig = process.env.PCP_INSTANCE_CONFIG || join(homedir(), '.config/pcp/instance.json');
 export async function atomic(file, value) {
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.${randomUUID()}`;
@@ -37,6 +37,14 @@ export async function call(cfg, route, body, request = fetch) {
   if (!response.ok) {
     const error = new Error(`HTTP_${response.status}`); error.status = response.status; throw error;
   }
+  return response.json();
+}
+export async function publicCall(baseUrl, route, body, request = fetch) {
+  const response = await request(`${origin(baseUrl)}/api/v1/plugin/${route}`, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!response.ok) { const error = new Error(`HTTP_${response.status}`); error.status = response.status; throw error; }
   return response.json();
 }
 export async function locked(file, operation) {

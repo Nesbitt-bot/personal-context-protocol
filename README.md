@@ -271,3 +271,6 @@ See [session files](docs/session-files.md) for the format and merge behavior.
 Codex installed-instance settings and verified transcript sync are available in
 the [0.4.0 plugin release](docs/releases/codex-0.4.0.md). PCP stores desired settings
 and context; the authenticated local plugin applies settings and runs all agent work.
+
+[Codex 0.4.1](docs/releases/codex-0.4.1.md) connects through a browser approval link
+at installation, with no manual credential copy.
