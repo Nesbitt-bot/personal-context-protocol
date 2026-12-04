@@ -42,14 +42,14 @@ export function PluginInstances() {
   }
   return <section className="space-y-4 rounded-md border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
     <div className="flex items-center justify-between"><h1 className="text-xl font-semibold">Installed plugins</h1>
-      <button className="rounded bg-sky-700 px-3 py-2 text-white" onClick={() => {setEditing(true);setSelected(null);setConfig(initial);setLabel('');setDevice('');}}>Connect Codex</button></div>
-    <p className="text-sm">Manage model and sync settings here. Your local plugin checks for changes every 30–300 seconds. Model changes apply to new Codex sessions.</p>
+      <button className="rounded bg-sky-700 px-3 py-2 text-white" onClick={() => {setEditing(true);setSelected(null);setConfig(initial);setLabel('');setDevice('');}}>Manual connection</button></div>
+    <p className="text-sm">Install the release to connect through browser approval. Manage model and sync settings here. Your local plugin checks for changes every 30–300 seconds. Model changes apply to new Codex sessions.</p>
     {error && <p role="alert" className="text-red-600">{error}</p>}
     {token && <div className="space-y-2 rounded border p-3"><p>Copy this instance credential now; it is shown once. Install the release, then run <code>node bin/pcp-instance.mjs enroll</code> locally and paste it at the prompt.</p>
       <input aria-label="New instance credential" className={input} readOnly type="password" value={token}/><button onClick={() => void navigator.clipboard.writeText(token)}>Copy credential</button>
       <button className="ml-4" onClick={()=>setToken('')}>Dismiss</button></div>}
     {release && <p className="text-sm">Recommended plugin: {release.version} · <a className="underline" href={release.url} target="_blank" rel="noreferrer">Release and install instructions</a></p>}
-    {!instances.length && <p>No instances connected. Create a connection to get a credential for your local Codex plugin.</p>}
+    {!instances.length && <p>No instances connected. Install the Codex release and approve the browser link to connect automatically.</p>}
     {instances.map(row => {
       const stale = !row.last_seen_at || Date.now() - Date.parse(row.last_seen_at) > row.desired_config.poll_seconds * 3000;
       const applied = row.report.applied_revision === row.revision && row.report.config_state === 'applied';
