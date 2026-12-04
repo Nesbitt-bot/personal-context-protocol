@@ -32,7 +32,9 @@ export async function expireSessionConnections() {
   });
 }
 
-export async function dispatchNotifications(send = sendBark) {
+export async function dispatchNotifications(
+  send: (key: string, title: string, body: string) => ReturnType<typeof sendBark> = sendBark,
+) {
   await expireSessionConnections();
   const deliveries = await db.execute<Delivery>(sql`
     WITH due AS (
