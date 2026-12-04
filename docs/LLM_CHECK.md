@@ -597,3 +597,19 @@ Append what this round actually did below:
   workflow publishes through GitHub Releases. Jenkins remains the server deployment
   path. Production enrollment requires the user's OIDC connection; older unowned
   sessions require the existing claim flow. No production enrollment is fabricated.
+
+## 2026-12-03 — Browser device approval (server 0.4.13 / Codex 0.4.1)
+
+- Replaced default credential copying with installer-initiated browser approval.
+  Local credentials stay on the device; PCP receives a hash and activates it only
+  after OIDC + CSRF approval. Approval and polling codes are distinct and expire
+  in ten minutes. Duplicate approval is serialized; polls tolerate lost responses.
+- Migration 028 is separate from the released 027 migration; runtime and deployment
+  initializers are idempotent. Prior instance credentials remain valid.
+- Passed all 76 PostgreSQL tests and 385 unit tests, production build, typecheck,
+  adapter suites and Sphinx docs build. Node binding test covers device-only secret,
+  offline poll retry, private file mode, provider preservation and repeat login.
+- Chromium tested the packaged local installer, signed-out link redirect, request
+  restoration after sign-in, prefilled current model, approval, automatic private
+  credential creation and reported applied revision. Test auth existed only in the
+  disposable local database. Production user approval is not simulated.

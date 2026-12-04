@@ -17,6 +17,10 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
   let checkin: typeof import('../src/app/api/v1/plugin/check-in/route');
   let sync: typeof import('../src/app/api/v1/plugin/sync/route');
   let handoff: typeof import('../src/app/api/v1/plugin/handoff/route');
+  let bindRequest: typeof import('../src/app/api/v1/plugin/bind/request/route');
+  let bindStatus: typeof import('../src/app/api/v1/plugin/bind/status/route');
+  let bindApprove: typeof import('../src/app/api/v1/plugin/bind/approve/route');
+  let bindPoll: typeof import('../src/app/api/v1/plugin/bind/poll/route');
   let token: string, instanceId: string;
   function req(body?: unknown, auth?: string | typeof browser, method = 'POST') {
     const headers: Record<string,string> = {'content-type':'application/json'};
@@ -36,6 +40,7 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     const {createWebSession}=await import('../src/lib/web-session');
     browser=await createWebSession('usr_plugin');other=await createWebSession('usr_other');
     instances=await import('../src/app/api/v1/plugin-instances/route');checkin=await import('../src/app/api/v1/plugin/check-in/route');sync=await import('../src/app/api/v1/plugin/sync/route');handoff=await import('../src/app/api/v1/plugin/handoff/route');
+    bindRequest=await import('../src/app/api/v1/plugin/bind/request/route');bindStatus=await import('../src/app/api/v1/plugin/bind/status/route');bindApprove=await import('../src/app/api/v1/plugin/bind/approve/route');bindPoll=await import('../src/app/api/v1/plugin/bind/poll/route');
   },30000);
   afterAll(async()=>{await raw?.end();});
   it('enrollment requires browser and CSRF; credential is hashed and owner isolated',async()=>{
@@ -48,6 +53,30 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     const list=await (await instances.GET(req(undefined,other,'GET'))).json();expect(list.instances).toHaveLength(0);
     expect((await instances.PATCH(req({id:instanceId,revision:1,config},other,'PATCH'))).status).toBe(409);
     expect((await instances.GET(req(undefined,token,'GET'))).status).toBe(401);
+  });
+  it('bind link requires approval and authorizes only the originating device secret', async()=>{
+    const metadata={device_id:'bind-device',label:'Bind fixture',plugin_version:'0.4.1',platform:'linux',capabilities:['settings.pull.v1'],credential_hash:createHash('sha256').update('pcpi_'+'c'.repeat(64)).digest('hex')};
+    const started=await bindRequest.POST(req(metadata));expect(started.status).toBe(201);const pending=await started.json();
+    expect(pending.approval_url).not.toContain('pcpi_');
+    expect((await bindStatus.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code},browser))).status).toBe(200);
+    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},undefined))).status).toBe(401);
+    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},{...browser,csrfValue:'wrong'}))).status).toBe(403);
+    expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.bind_code.slice(5)}))).status).toBe(410);
+    expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}))).status).toBe(202);
+    expect((await checkin.POST(req({},'pcpi_'+'c'.repeat(64)))).status).toBe(401);
+    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},browser))).status).toBe(200);
+    const first=await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}));expect(first.status).toBe(200);const delivered=await first.json();expect(delivered.token).toBeUndefined();
+    expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}))).status).toBe(200);
+    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},other))).status).toBe(409);
+    expect((await checkin.POST(req({protocol:1,plugin_version:'0.4.0',agent_version:'fixture',platform:'linux',capabilities:[],applied_revision:0,config_state:'pending',effective_model:null,diagnostics:[]},'pcpi_'+'c'.repeat(64)))).status).toBe(200);
+  });
+  it('expired and incorrect browser links cannot enroll a device',async()=>{
+    const started=await bindRequest.POST(req({device_id:'expired',label:'Expired',plugin_version:'0.4.1',platform:'linux',capabilities:[],credential_hash:'d'.repeat(64)}));
+    const pending=await started.json();
+    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:'pcpb_'+'e'.repeat(64),config},browser))).status).toBe(409);
+    await raw`UPDATE plugin_bind_requests SET expires_at=now()-interval '1 minute' WHERE id=${pending.bind_id}`;
+    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},browser))).status).toBe(409);
+    expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}))).status).toBe(410);
   });
   it('check-in accepts only instance reports and settings edits compare revisions',async()=>{
     const report={protocol:1,plugin_version:'0.4.0',agent_version:'fixture',platform:'linux',capabilities:[],applied_revision:0,config_state:'pending',effective_model:null,diagnostics:[]};
