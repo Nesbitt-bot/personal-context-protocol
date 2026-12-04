@@ -495,6 +495,21 @@ function schemaStatements(version) {
     'ALTER TABLE tasks ALTER COLUMN priority SET DEFAULT NULL',
     'ALTER TABLE tasks ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES users(id) ON DELETE SET NULL',
     'ALTER TABLE topics ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES users(id) ON DELETE SET NULL',
+  `CREATE TABLE IF NOT EXISTS plugin_instances (
+  id text PRIMARY KEY,
+  owner_user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id text NOT NULL,
+  label text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  desired_config jsonb NOT NULL,
+  revision integer NOT NULL DEFAULT 1,
+  report jsonb NOT NULL DEFAULT '{}',
+  last_seen_at timestamptz,
+  revoked boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`,
+  `CREATE INDEX IF NOT EXISTS plugin_instances_owner_idx ON plugin_instances(owner_user_id)`,
     `CREATE TABLE IF NOT EXISTS sync_receipts (
       session_id text PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
       source_key text NOT NULL UNIQUE,
@@ -511,6 +526,7 @@ function schemaStatements(version) {
       updated_at timestamptz NOT NULL DEFAULT now()
     )`,
     'CREATE INDEX IF NOT EXISTS sync_receipts_state_idx ON sync_receipts(state)',
+    'ALTER TABLE sync_receipts ADD COLUMN IF NOT EXISTS snapshot_hash text',
   `CREATE TABLE IF NOT EXISTS import_compaction_receipts (
   session_id text NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   ordinal integer NOT NULL,
@@ -623,7 +639,7 @@ async function main() {
 
     await sql`
       INSERT INTO schema_migrations (version, checksum)
-      VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts')
+      VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts'), ('027_plugin_instances', 'owner_scoped_pull_only_plugin_settings')
       ON CONFLICT (version) DO NOTHING
     `;
 

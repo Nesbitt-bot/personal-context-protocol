@@ -264,6 +264,7 @@ export const sessionPresence = pgTable('session_presence', {
 // a live agent may still have an unuploaded transcript, and a synced session
 // may be idle. One current receipt is retained per PCP session.
 export const syncReceipts = pgTable('sync_receipts', {
+  snapshotHash: text('snapshot_hash'),
   sessionId: text('session_id').primaryKey().references(() => sessions.id, { onDelete: 'cascade' }),
   sourceKey: text('source_key').notNull().unique(),
   provider: text('provider').notNull(),
@@ -546,3 +547,19 @@ export const importReceipts = pgTable('import_compaction_receipts', {
   contentSha256: text('content_sha256').notNull(),
   removed: boolean('removed').notNull(),
 }, table => ({ pk: primaryKey({ columns: [table.sessionId, table.ordinal] }) }));
+
+// Owner-scoped local plugins. Tokens can pull settings and report only their instance.
+export const pluginInstances = pgTable('plugin_instances', {
+  id: text('id').primaryKey(),
+  ownerUserId: text('owner_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  deviceId: text('device_id').notNull(),
+  label: text('label').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  desiredConfig: jsonb('desired_config').notNull(),
+  revision: integer('revision').notNull().default(1),
+  report: jsonb('report').notNull().default({}),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  revoked: boolean('revoked').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ ownerIdx: index('plugin_instances_owner_idx').on(t.ownerUserId) }));

@@ -986,10 +986,12 @@ bodies 413, and read-only destinations 409. Success returns
 `{ success, session_id, imported, skipped, metadata_initialized }`. See
 [session files](session-files.md).
 
-### Adapter resume credentials
+Adapter resume credentials: `POST /api/v1/manager/sessions/:id/tokens` accepts
+`{"purpose":"resume"}`; see [adapter protocol](plugin-protocol.md#adapter-resume-credentials).
 
-`POST /api/v1/manager/sessions/:id/tokens` accepts `{"purpose":"resume"}`
-with a scoped manager credential that covers the session and permits `mint_tokens`.
-The response contains a one-hour transcript-only credential, the session ID and
-relative `transcript_url`. Its token cannot append, rename or read other sessions.
-See [adapter installation and resume](adapter-install.md).
+## Installed plugins
+
+See [plugin protocol](plugin-protocol.md) for authenticated settings and sync contracts:
+`GET/POST/PATCH /api/v1/plugin-instances`, `POST /api/v1/plugin/check-in`,
+`POST /api/v1/plugin/sync`, `POST /api/v1/plugin/handoff`, and the existing manager
+receipt alias `POST /api/v1/manager/sessions/by-key/:key/sync-receipt`.

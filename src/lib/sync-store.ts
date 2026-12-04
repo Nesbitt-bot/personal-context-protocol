@@ -167,8 +167,8 @@ export interface MergeMessage {
 }
 
 /** Append-only multi-machine message merge, idempotent by message id. */
-export async function mergeSessionMessages(sessionId: string, incoming: MergeMessage[], device: string, actor: string, now = new Date()) {
-  return db.transaction(async (tx) => {
+export async function mergeSessionMessages(sessionId: string, incoming: MergeMessage[], device: string, actor: string, now = new Date(), transaction?: Tx) {
+  const merge = async (tx: Tx) => {
     const [session] = await tx.select({ id: sessions.id, topicId: sessions.topicId, archived: sessions.archived }).from(sessions).where(eq(sessions.id, sessionId)).limit(1).for('update');
     if (!session) return { ok: false as const, status: 404, code: 'NOT_FOUND', error: 'Unable to merge messages: session sync / session lookup - session not found' };
     if (session.archived) return { ok: false as const, status: 409, code: 'SESSION_ARCHIVED', error: 'Unable to merge messages: session sync / session lookup - the session is archived' };
@@ -213,7 +213,8 @@ export async function mergeSessionMessages(sessionId: string, incoming: MergeMes
       await tx.insert(events).values({ id: createId('evt'), sessionId: session.id, topicId: session.topicId, action: 'messages.merged', actor, detailsJson: { device, adopted, appended: plan.append.length, duplicates: plan.duplicates, first_ordinal: firstOrdinal }, createdAt: now });
     }
     return { ok: true as const, adopted, appended: plan.append.length, duplicates: plan.duplicates, first_ordinal: plan.append.length ? firstOrdinal : null };
-  });
+  };
+  return transaction ? merge(transaction) : db.transaction(merge);
 }
 
 export type ConflictRow = typeof syncConflicts.$inferSelect;

@@ -5,6 +5,7 @@ export const SYNC_STATES = ['synced', 'queued', 'failed', 'conflict', 'never'] a
 export type SyncState = typeof SYNC_STATES[number];
 
 export async function upsertSyncReceipt(input: {
+  snapshotHash?: string | null;
   sessionId: string;
   sourceKey: string;
   provider: string;
@@ -16,11 +17,12 @@ export async function upsertSyncReceipt(input: {
   lastError?: string | null;
   deploymentVersion?: string | null;
   now?: Date;
-}) {
+}, executor: Pick<typeof db, 'insert'> = db) {
   const now = input.now ?? new Date();
   const confirmedAt = input.state === 'synced' ? now : null;
-  const [row] = await db.insert(syncReceipts).values({
+  const [row] = await executor.insert(syncReceipts).values({
     sessionId: input.sessionId,
+    snapshotHash: input.snapshotHash ?? null,
     sourceKey: input.sourceKey,
     provider: input.provider,
     deviceId: input.deviceId ?? null,
@@ -36,6 +38,7 @@ export async function upsertSyncReceipt(input: {
   }).onConflictDoUpdate({
     target: syncReceipts.sessionId,
     set: {
+      snapshotHash: input.snapshotHash ?? null,
       sourceKey: input.sourceKey,
       provider: input.provider,
       deviceId: input.deviceId ?? null,

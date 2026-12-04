@@ -259,3 +259,10 @@ deployment version, and a bounded state (`synced`, `queued`, `failed`,
 `conflict`, or `never`). It stores no transcript content or credentials. The
 manager lookup route exposes the current receipt, while adapter writers update
 it only after the remote cursor has been confirmed.
+
+### 027_plugin_instances
+
+Adds owner-scoped pull-only plugin settings, credential hashes, observed reports,
+revocation and last contact; adds `sync_receipts.snapshot_hash` for checked handoffs.
+Runtime initialization, deployment initialization and SQL migration are idempotent.
+Existing sessions and credentials are preserved.

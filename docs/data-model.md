@@ -615,3 +615,12 @@ distinguish source identity from normalized storage. No blob hash grants access.
 `message_sync_keys` has `(session_id, external_id)` as primary key and a unique `message_id` reference. This ledger preserves legacy message identity without mutating append-only message rows.
 
 `users.picture_url` is an optional HTTPS profile image from the verified identity token. Clients fall back to initials. OpenSearch is a derived session index, not the source of truth or an access-control store.
+
+## Plugin instances (027)
+
+`plugin_instances` stores owner, stable device ID, display label, SHA-256 of the
+high-entropy instance token, desired config/revision, latest structured report,
+last contact and revocation. Credentials are shown only at enrollment. Desired
+settings are human-managed and reports are plugin observations. `sync_receipts`
+adds nullable `snapshot_hash`: a checksum of the ordered recorded turns established
+by plugin verification. Legacy receipts have no verified snapshot checksum.

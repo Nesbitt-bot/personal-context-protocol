@@ -173,3 +173,12 @@ results-page URL (including browser history and potentially proxy logs). The loc
 protect its host directory and backups like the database. Never publish the search
 or embedding service ports. Only the profile image URL is passed to the browser,
 with no referrer, and only when supplied by a verified identity token.
+
+## Local plugin connections
+
+Instance credentials are separate from browser, session and manager credentials.
+They can pull their own settings, report structured diagnostics, append their
+owner's device-bound sessions and read that owner's verified snapshots. They
+cannot edit desired settings, create topics, issue shell commands or install code.
+Tokens are random 256-bit secrets, hashed remotely and stored privately locally.
+Browser enrollment/revision edits/revocation are owner-scoped and CSRF protected.

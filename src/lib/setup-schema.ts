@@ -359,6 +359,25 @@ export const BOARD_OWNERSHIP_STATEMENTS = [
   'ALTER TABLE topics ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES users(id) ON DELETE SET NULL',
 ];
 
+export const PLUGIN_INSTANCE_SCHEMA_STATEMENTS = [
+  `ALTER TABLE sync_receipts ADD COLUMN IF NOT EXISTS snapshot_hash text`,
+  `CREATE TABLE IF NOT EXISTS plugin_instances (
+  id text PRIMARY KEY,
+  owner_user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id text NOT NULL,
+  label text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  desired_config jsonb NOT NULL,
+  revision integer NOT NULL DEFAULT 1,
+  report jsonb NOT NULL DEFAULT '{}',
+  last_seen_at timestamptz,
+  revoked boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`,
+  `CREATE INDEX IF NOT EXISTS plugin_instances_owner_idx ON plugin_instances(owner_user_id)`,
+];
+
 /** Migration 026: durable, server-confirmed sync receipts. */
 export const SYNC_RECEIPT_SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS sync_receipts (
@@ -541,6 +560,7 @@ export const SCHEMA_STATEMENTS = [
   ...PRIORITY_OPTIONAL_SCHEMA_STATEMENTS,
   ...BOARD_OWNERSHIP_STATEMENTS,
   ...SYNC_RECEIPT_SCHEMA_STATEMENTS,
+  ...PLUGIN_INSTANCE_SCHEMA_STATEMENTS,
   `CREATE TABLE IF NOT EXISTS import_compaction_receipts (
   session_id text NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   ordinal integer NOT NULL,
@@ -725,7 +745,7 @@ async function applySchema() {
 
   await db.execute(sql`
     INSERT INTO schema_migrations (version, checksum)
-    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts')
+    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts'), ('027_plugin_instances', 'owner_scoped_pull_only_plugin_settings')
     ON CONFLICT (version) DO NOTHING
   `);
 }
