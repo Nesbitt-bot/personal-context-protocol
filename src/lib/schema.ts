@@ -563,3 +563,25 @@ export const pluginInstances = pgTable('plugin_instances', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ ownerIdx: index('plugin_instances_owner_idx').on(t.ownerUserId) }));
+
+// Short-lived, single-use device binding requests. The code may appear in a
+// browser URL fragment, but only its hash is stored and it never grants API
+// access. Approval activates only the separate locally generated credential.
+export const pluginBindRequests = pgTable('plugin_bind_requests', {
+  id: text('id').primaryKey(),
+  codeHash: text('code_hash').notNull().unique(),
+  deviceId: text('device_id').notNull(),
+  label: text('label').notNull(),
+  pluginVersion: text('plugin_version').notNull(),
+  platform: text('platform').notNull(),
+  capabilities: jsonb('capabilities').notNull().default([]),
+  ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
+  instanceId: text('instance_id').references(() => pluginInstances.id, { onDelete: 'set null' }),
+  desiredConfig: jsonb('desired_config'),
+  pollHash: text('poll_hash').notNull(),
+  credentialHash: text('credential_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  claimedAt: timestamp('claimed_at', { withTimezone: true }),
+}, (t) => ({ expiresIdx: index('plugin_bind_requests_expires_idx').on(t.expiresAt) }));

@@ -1,0 +1,31 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { and, eq, gt, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { db } from '@/lib/db';
+import { events, pluginBindRequests, pluginInstances } from '@/lib/schema';
+import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
+import { pluginError } from '@/lib/plugin-auth';
+import { pluginConfigSchema } from '@/lib/plugin-contract';
+import { bindCodeHash, bindCodeValid } from '@/lib/plugin-bind';
+import { createId } from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
+const bodySchema = z.object({ bind_id: z.string().min(1).max(120), bind_code: z.string(), config: pluginConfigSchema }).strict();
+export async function POST(request: NextRequest) {
+  const auth = await authenticateUi(request);
+  if ('error' in auth) return authErrorResponse(auth);
+  if (auth.actor.kind !== 'user') return pluginError('OIDC_SIGN_IN_REQUIRED', 403);
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success || !bindCodeValid(parsed.data?.bind_code || '')) return pluginError('INVALID_BIND_REQUEST', 400);
+  const b = parsed.data;
+  const result = await db.transaction(async tx => {
+    const [row] = await tx.select().from(pluginBindRequests).where(and(eq(pluginBindRequests.id, b.bind_id), eq(pluginBindRequests.codeHash, bindCodeHash(b.bind_code)), isNull(pluginBindRequests.approvedAt), isNull(pluginBindRequests.claimedAt), gt(pluginBindRequests.expiresAt, new Date()))).for('update');
+    if (!row) return null;
+    const instanceId = createId('pin');
+    await tx.insert(pluginInstances).values({ id: instanceId, ownerUserId: auth.userId, label: row.label, deviceId: row.deviceId, desiredConfig: b.config, tokenHash: row.credentialHash });
+    await tx.update(pluginBindRequests).set({ ownerUserId: auth.userId, instanceId, desiredConfig: b.config, approvedAt: new Date() }).where(eq(pluginBindRequests.id, row.id));
+    await tx.insert(events).values({ id: createId('evt'), action: 'plugin.bound', actor: 'human', detailsJson: { instance_id: instanceId, bind_id: row.id, by: auth.userId } });
+    return { instanceId, revision: 1 };
+  });
+  return result ? NextResponse.json({ ok: true, instance_id: result.instanceId, revision: result.revision }) : pluginError('BIND_MISSING_EXPIRED_OR_CLAIMED', 409);
+}

@@ -378,6 +378,28 @@ export const PLUGIN_INSTANCE_SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS plugin_instances_owner_idx ON plugin_instances(owner_user_id)`,
 ];
 
+export const PLUGIN_BIND_SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS plugin_bind_requests (
+  id text PRIMARY KEY,
+  code_hash text NOT NULL UNIQUE,
+  device_id text NOT NULL,
+  label text NOT NULL,
+  plugin_version text NOT NULL,
+  platform text NOT NULL,
+  capabilities jsonb NOT NULL DEFAULT '[]',
+  owner_user_id text REFERENCES users(id) ON DELETE SET NULL,
+  instance_id text REFERENCES plugin_instances(id) ON DELETE SET NULL,
+  desired_config jsonb,
+  poll_hash text NOT NULL,
+  credential_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  approved_at timestamptz,
+  claimed_at timestamptz
+)`,
+  `CREATE INDEX IF NOT EXISTS plugin_bind_requests_expires_idx ON plugin_bind_requests(expires_at)`,
+];
+
 /** Migration 026: durable, server-confirmed sync receipts. */
 export const SYNC_RECEIPT_SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS sync_receipts (
@@ -561,6 +583,7 @@ export const SCHEMA_STATEMENTS = [
   ...BOARD_OWNERSHIP_STATEMENTS,
   ...SYNC_RECEIPT_SCHEMA_STATEMENTS,
   ...PLUGIN_INSTANCE_SCHEMA_STATEMENTS,
+  ...PLUGIN_BIND_SCHEMA_STATEMENTS,
   `CREATE TABLE IF NOT EXISTS import_compaction_receipts (
   session_id text NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   ordinal integer NOT NULL,
@@ -745,7 +768,7 @@ async function applySchema() {
 
   await db.execute(sql`
     INSERT INTO schema_migrations (version, checksum)
-    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts'), ('027_plugin_instances', 'owner_scoped_pull_only_plugin_settings')
+    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts'), ('027_plugin_instances', 'owner_scoped_pull_only_plugin_settings'), ('028_plugin_bind_requests', 'short_lived_user_approved_device_binding')
     ON CONFLICT (version) DO NOTHING
   `);
 }

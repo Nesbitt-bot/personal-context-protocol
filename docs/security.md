@@ -182,3 +182,11 @@ owner's device-bound sessions and read that owner's verified snapshots. They
 cannot edit desired settings, create topics, issue shell commands or install code.
 Tokens are random 256-bit secrets, hashed remotely and stored privately locally.
 Browser enrollment/revision edits/revocation are owner-scoped and CSRF protected.
+
+Device binding uses a ten-minute browser approval link and a separate device poll
+secret. The device generates the instance secret locally and sends only its hash.
+The browser cannot retrieve that secret. Approvals require OIDC, CSRF, a live link,
+and an atomic pending-to-approved transition. A claimed poll can be retried until
+expiry without creating another instance. Link codes stay in the URL fragment,
+then tab storage through sign-in; API submissions use POST bodies. Names are
+self-reported and the page asks users to approve only a connection they initiated.

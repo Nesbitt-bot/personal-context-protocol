@@ -624,3 +624,7 @@ last contact and revocation. Credentials are shown only at enrollment. Desired
 settings are human-managed and reports are plugin observations. `sync_receipts`
 adds nullable `snapshot_hash`: a checksum of the ordered recorded turns established
 by plugin verification. Legacy receipts have no verified snapshot checksum.
+`plugin_bind_requests` stores ten-minute device approval requests, a hash of the
+approval code, separate polling-code hash, local metadata, selected owner/config,
+and hash of the locally generated instance credential. No plaintext credential
+is stored or returned. Expired requests are removed on subsequent requests.

@@ -31,6 +31,24 @@ transcript snapshot for the same owner. Incomplete or modified snapshots return
 state are explicitly excluded. No remote compute, shell, installer, or host file
 access is provided. See [Codex release](releases/codex-0.4.0.md).
 
+## Tailscale-style device binding
+
+`POST /api/v1/plugin/bind/request` accepts local device metadata without a
+credential and returns a ten-minute approval URL plus a bind ID/code for the
+local poller. The code is hashed remotely and is not an instance credential. A
+signed-in browser reads request metadata with `POST /api/v1/plugin/bind/status`
+and approves it with `POST /api/v1/plugin/bind/approve`, selecting desired
+settings. The local process polls `POST /api/v1/plugin/bind/poll`; PCP returns
+approval for the locally generated credential and marks the request claimed.
+The local secret never leaves the device; PCP stores its SHA-256 hash. Approval
+and polling use separate secrets; the browser URL cannot poll or authenticate.
+Repeated polls recover lost responses until the ten-minute request expires.
+
+The release installer starts the binding assistant automatically when it has
+`PCP_URL`, `PCP_BASE_URL`, or the existing local PCP origin. Set
+`PCP_AUTO_BIND=0` for headless packaging. Manual fallback:
+`node bin/pcp-instance.mjs bind --base https://pcp.example.com`.
+
 `POST /api/v1/manager/sessions/by-key/:key/sync-receipt` is the explicit compatibility
 path for existing manager clients posting the documented sync receipt body. The
 parent by-key POST remains supported.

@@ -266,3 +266,8 @@ Adds owner-scoped pull-only plugin settings, credential hashes, observed reports
 revocation and last contact; adds `sync_receipts.snapshot_hash` for checked handoffs.
 Runtime initialization, deployment initialization and SQL migration are idempotent.
 Existing sessions and credentials are preserved.
+
+### 028_plugin_bind_requests
+
+Adds expiring, single-use, user-approved device binding requests. Existing plugin
+instances and session ownership are unchanged.

@@ -995,3 +995,5 @@ See [plugin protocol](plugin-protocol.md) for authenticated settings and sync co
 `GET/POST/PATCH /api/v1/plugin-instances`, `POST /api/v1/plugin/check-in`,
 `POST /api/v1/plugin/sync`, `POST /api/v1/plugin/handoff`, and the existing manager
 receipt alias `POST /api/v1/manager/sessions/by-key/:key/sync-receipt`.
+Device binding uses `POST /api/v1/plugin/bind/request`, `POST /api/v1/plugin/bind/status`,
+`POST /api/v1/plugin/bind/approve`, and `POST /api/v1/plugin/bind/poll`.
