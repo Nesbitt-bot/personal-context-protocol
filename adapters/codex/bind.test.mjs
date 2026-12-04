@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { bind } from './lib/bind.mjs';
-const config={schema_version:1,model:'fixture',reasoning_effort:'high',sync_enabled:true,poll_seconds:30};
+const config={schema_version:1,model:null,reasoning_effort:null,sync_enabled:true,poll_seconds:30};
 test('browser approval activates a device-only secret, preserves local provider and survives poll outage',async()=>{
   const root=await mkdtemp(join(tmpdir(),'pcp-bind-')),file=join(root,'instance.json');
   const oldHome=process.env.CODEX_HOME,oldState=process.env.PCP_STATE_DIR;
@@ -14,7 +14,7 @@ test('browser approval activates a device-only secret, preserves local provider 
   let hash,polls=0;const output=[];
   const request=async(url,options)=>{
     const b=JSON.parse(options.body);
-    if(url.endsWith('/bind/request')){assert.equal(b.token,undefined);assert.equal(b.suggested_config.model,'fixture');hash=b.credential_hash;return Response.json({bind_id:'pbr_test',poll_code:'a'.repeat(64),expires_at:new Date(Date.now()+60000).toISOString(),approval_url:'https://pcp.test/settings/plugin-bind#bind_id=pbr_test&code=pcpb_'+'b'.repeat(64)});}
+    if(url.endsWith('/bind/request')){assert.equal(b.token,undefined);assert.equal(b.suggested_config.model,null);assert.equal(b.suggested_config.reasoning_effort,null);hash=b.credential_hash;return Response.json({bind_id:'pbr_test',poll_code:'a'.repeat(64),expires_at:new Date(Date.now()+60000).toISOString(),approval_url:'https://pcp.test/settings/plugin-bind#bind_id=pbr_test&code=pcpb_'+'b'.repeat(64)});}
     if(url.endsWith('/bind/poll')){assert.equal(b.poll_code,'a'.repeat(64));if(++polls===1)throw Error('offline');return Response.json({state:'approved'});}
     assert.equal(createHash('sha256').update(options.headers.authorization.slice(7)).digest('hex'),hash);
     return Response.json({instance_id:'pin_test',device_id:'fixture',revision:1,config});

@@ -7,7 +7,9 @@ const base = process.env.PCP_TEST_DATABASE_URL || '';
 const enabled = Boolean(base) && /test/i.test(new URL(base || 'postgres://x/none').pathname);
 const url = enabled ? new URL(base) : null;
 if (url) { url.pathname += '_plugins'; process.env.DATABASE_URL = url.toString(); }
-const config = { schema_version: 1, model: 'fixture-model', reasoning_effort: 'high', sync_enabled: true, poll_seconds: 30 };
+const config = { schema_version: 1, sync_enabled: true, poll_seconds: 30 };
+const legacyConfig = { ...config, model: 'fixture-model', reasoning_effort: 'high' };
+const unknownConfig = { ...config, model: null, reasoning_effort: null };
 const native = '01a23d4e-3900-75b1-a4b1-98cfb79a3aef', fingerprint = 'a'.repeat(64);
 describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (PostgreSQL)', () => {
   let raw: ReturnType<typeof postgres>;
@@ -49,22 +51,23 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     expect((await instances.POST(req(body,{...browser,csrfValue:'wrong'}))).status).toBe(403);
     const response=await instances.POST(req(body,browser));expect(response.status).toBe(201);
     const data=await response.json();token=data.token;instanceId=data.id;
-    const [row]=await raw`SELECT token_hash FROM plugin_instances WHERE id=${instanceId}`;expect(row.token_hash).not.toContain(token);expect(row.token_hash).toHaveLength(64);
+    const [row]=await raw`SELECT token_hash, desired_config FROM plugin_instances WHERE id=${instanceId}`;expect(row.token_hash).not.toContain(token);expect(row.token_hash).toHaveLength(64);expect(row.desired_config).toEqual(unknownConfig);
     const list=await (await instances.GET(req(undefined,other,'GET'))).json();expect(list.instances).toHaveLength(0);
     expect((await instances.PATCH(req({id:instanceId,revision:1,config},other,'PATCH'))).status).toBe(409);
     expect((await instances.GET(req(undefined,token,'GET'))).status).toBe(401);
   });
   it('bind link requires approval and authorizes only the originating device secret', async()=>{
-    const metadata={device_id:'bind-device',label:'Bind fixture',plugin_version:'0.4.1',platform:'linux',capabilities:['settings.pull.v1'],credential_hash:createHash('sha256').update('pcpi_'+'c'.repeat(64)).digest('hex')};
+    const metadata={device_id:'bind-device',label:'Bind fixture',plugin_version:'0.4.1',platform:'linux',capabilities:['settings.pull.v1'],suggested_config:legacyConfig,credential_hash:createHash('sha256').update('pcpi_'+'c'.repeat(64)).digest('hex')};
     const started=await bindRequest.POST(req(metadata));expect(started.status).toBe(201);const pending=await started.json();
     expect(pending.approval_url).not.toContain('pcpi_');
-    expect((await bindStatus.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code},browser))).status).toBe(200);
+    const status=await bindStatus.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code},browser));expect(status.status).toBe(200);expect((await status.json()).suggested_config).toEqual(unknownConfig);
     expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},undefined))).status).toBe(401);
     expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},{...browser,csrfValue:'wrong'}))).status).toBe(403);
     expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.bind_code.slice(5)}))).status).toBe(410);
     expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}))).status).toBe(202);
     expect((await checkin.POST(req({},'pcpi_'+'c'.repeat(64)))).status).toBe(401);
-    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},browser))).status).toBe(200);
+    expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config:legacyConfig},browser))).status).toBe(200);
+    expect((await raw`SELECT desired_config FROM plugin_instances WHERE device_id='bind-device'`)[0].desired_config).toEqual(unknownConfig);
     const first=await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}));expect(first.status).toBe(200);const delivered=await first.json();expect(delivered.token).toBeUndefined();
     expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}))).status).toBe(200);
     expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},other))).status).toBe(409);
@@ -82,9 +85,12 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     const report={protocol:1,plugin_version:'0.4.0',agent_version:'fixture',platform:'linux',capabilities:[],applied_revision:0,config_state:'pending',effective_model:null,diagnostics:[]};
     expect((await checkin.POST(req(report,browser))).status).toBe(401);
     expect((await checkin.POST(req({...report,config},token))).status).toBe(400);
-    expect((await checkin.POST(req(report,token))).status).toBe(200);
-    expect((await instances.PATCH(req({id:instanceId,revision:1,config},browser,'PATCH'))).status).toBe(200);
-    expect((await instances.PATCH(req({id:instanceId,revision:1,config},browser,'PATCH'))).status).toBe(409);
+    await raw`UPDATE plugin_instances SET desired_config=${raw.json(legacyConfig)} WHERE id=${instanceId}`;
+    const checked=await checkin.POST(req(report,token));expect(checked.status).toBe(200);expect((await checked.json()).config).toEqual(unknownConfig);
+    const listed=await (await instances.GET(req(undefined,browser,'GET'))).json();expect(listed.instances.find((row:{id:string})=>row.id===instanceId).desired_config).toEqual(unknownConfig);
+    expect((await instances.PATCH(req({id:instanceId,revision:1,config:legacyConfig},browser,'PATCH'))).status).toBe(200);
+    expect((await raw`SELECT desired_config FROM plugin_instances WHERE id=${instanceId}`)[0].desired_config).toEqual(unknownConfig);
+    expect((await instances.PATCH(req({id:instanceId,revision:1,config:legacyConfig},browser,'PATCH'))).status).toBe(409);
   });
   it('sync is idempotent, owner-bound and cannot hand off incomplete or edited records',async()=>{
     const body={native_id:native,fingerprint,messages:[{external_id:'turn-one',role:'user',content:'hello',provider:'codex'}]};
@@ -105,6 +111,20 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     await raw`UPDATE sessions SET owner_user_id='usr_other' WHERE id=${result.session_id}`;
     expect((await sync.POST(req(body,token))).status).toBe(403);
     expect((await handoff.POST(req({source_key:key},token))).status).toBe(404);
+  });
+  it('migration clears legacy model policy without changing identity, sync settings or credentials',async()=>{
+    const legacy={...legacyConfig,sync_enabled:false,poll_seconds:90};
+    await raw`UPDATE plugin_instances SET desired_config=${raw.json(legacy)} WHERE id=${instanceId}`;
+    await raw`UPDATE plugin_bind_requests SET desired_config=${raw.json(legacy)} WHERE device_id='bind-device'`;
+    const [before]=await raw`SELECT * FROM plugin_instances WHERE id=${instanceId}`;
+    const {readFileSync}=await import('node:fs');const migration=readFileSync('drizzle/029_plugin_unknown_model.sql','utf8');
+    for(let i=0;i<2;i++)await raw.unsafe(migration);
+    const [after]=await raw`SELECT * FROM plugin_instances WHERE id=${instanceId}`;
+    expect(after).toEqual({...before,desired_config:{...legacy,model:null,reasoning_effort:null}});
+    expect((await raw`SELECT desired_config FROM plugin_bind_requests WHERE device_id='bind-device'`)[0].desired_config).toEqual({...legacy,model:null,reasoning_effort:null});
+    // Both deploy and runtime bootstrap preserve the normalized rows on repeat.
+    execFileSync('node',['scripts/deploy-init.js'],{env:{...process.env,PCP_ADMIN_TOKEN:'x'.repeat(40)},stdio:'pipe'});
+    expect((await raw`SELECT * FROM plugin_instances WHERE id=${instanceId}`)[0]).toEqual(after);
   });
   it('revoked credentials cannot check in or sync',async()=>{
     expect((await instances.PATCH(req({id:instanceId,revision:2,revoke:true},browser,'PATCH'))).status).toBe(200);

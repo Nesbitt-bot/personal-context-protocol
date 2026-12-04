@@ -624,3 +624,25 @@ Append what this round actually did below:
   Codex adapter tests, and the production build with a disposable PostgreSQL
   instance. Sphinx documentation validation was not run because `sphinx-build`
   is not installed in this environment.
+
+## 2026-12-04 — Unknown instance model policy (server 0.4.15 / Codex 0.4.3)
+
+- Removed model/reasoning inputs from browser binding and instance setup/editing.
+  Omitted and legacy supplied values normalize to null. Remote settings govern
+  transcript sync and poll interval only; local profiles and sessions own models.
+- Removed the Codex config rewrite path entirely, including for older servers.
+  Model reporting is unknown. Missing/symlinked local configs do not block sync.
+- Migration 029 clears old desired model policy while preserving credentials,
+  instance identity, revisions, sync settings and all session records. Repeated
+  SQL migration and deployment initialization passed against disposable Postgres.
+- Passed all 462 Vitest tests with disposable Postgres, 12 Codex adapter tests,
+  typecheck, production build, archive generation and manifest verification.
+  Initial integration run shared a DB with the concurrent build and raced admin
+  credential initialization; isolated rerun passed. Updated schema-version test
+  expectation from migration 028 to 029.
+- Chromium verified device approval, manual connection, settings edits and unknown
+  display without model/reasoning inputs. Packaged plugin HTTP check pulled interval
+  revision 2, reported an unknown model and left local profile config byte-identical.
+- Historical release notes retained. Current README/protocol/data model documented;
+  no secret files, unrelated changes or new ports in deployment. Sphinx skipped:
+  sphinx-build is not installed. Existing plugins require local upgrade to 0.4.3.

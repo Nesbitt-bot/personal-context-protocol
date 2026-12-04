@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderConfig, applyConfig } from './lib/config.mjs';
+import { applyConfig } from './lib/config.mjs';
 import { parseTranscript, syncTranscript, track } from './lib/transcript.mjs';
 import { diagnostic, observations } from './lib/instance.mjs';
 const id = '01a23d4e-3900-75b1-a4b1-98cfb79a3aef';
@@ -17,20 +17,27 @@ async function fixture() {
   await writeFile(hook.transcript_path,transcript());
   return {cfg,hook};
 }
-test('model settings preserve providers, credentials and hooks; repeated apply is stable',async()=>{
-  const before='model = "old"\nmodel_reasoning_effort = "low"\nmodel_provider = "custom"\n[model_providers.custom]\nbase_url = "https://example.test"\n[plugins.pcp]\nenabled = true\n';
-  const after=renderConfig(before,config);
-  assert.equal(renderConfig(after,config),after);
-  assert.ok(after.includes(before.slice(before.indexOf('model_provider ='))));
-  assert.throws(()=>renderConfig('model = "a"\nmodel = "b"',config));
-  assert.throws(()=>renderConfig('notes = """\nmodel = "inside"\n"""',config));
-  const {cfg}=await fixture();await writeFile(join(cfg.codexHome,'config.toml'),before);
-  const desired={instance_id:'pin_test',revision:2,config};
+test('sync settings never overwrite local model, reasoning, profiles or hooks, including legacy policy',async()=>{
+  const before='model = "old"\nmodel_reasoning_effort = "low"\nmodel_provider = "custom"\n[model_providers.custom]\nbase_url = "https://example.test"\n[plugins.pcp]\nenabled = true\n[profiles.work]\nmodel = "different"\n';
+  const {cfg}=await fixture();const file=join(cfg.codexHome,'config.toml');await writeFile(file,before);
+  const desired={instance_id:'pin_test',revision:2,config:{...config,model:null,reasoning_effort:null}};
   await applyConfig(cfg,desired);await applyConfig(cfg,desired);
-  assert.equal((await readdir(cfg.stateDir)).filter(x=>x.startsWith('config-backup')).length,1);
+  assert.equal(await readFile(file,'utf8'),before);
+  assert.equal((await readdir(cfg.stateDir)).filter(x=>x.startsWith('config-backup')).length,0);
   await assert.rejects(()=>applyConfig(cfg,{...desired,revision:1}));
-  await writeFile(join(cfg.codexHome,'config.toml'),before);await applyConfig(cfg,desired);
-  assert.ok((await observations(cfg)).diagnostics.some(x=>x.code==='LOCAL_DRIFT'));
+  // Stale servers cannot reintroduce model writes; local changes are not drift.
+  await writeFile(file,before+'# local edit\n');await applyConfig(cfg,{...desired,revision:3,config});
+  assert.equal(await readFile(file,'utf8'),before+'# local edit\n');
+  const cached=JSON.parse(await readFile(join(cfg.stateDir,'settings.json'),'utf8'));
+  assert.equal(cached.config.model,null);assert.equal(cached.config.reasoning_effort,null);
+  assert.ok(!(await observations(cfg)).diagnostics.some(x=>x.code==='LOCAL_DRIFT'));
+});
+test('sync settings need no local model config, including symlinked configs',async()=>{
+  const {cfg}=await fixture();const file=join(cfg.codexHome,'config.toml');
+  const desired={instance_id:'pin_test',revision:1,config:{schema_version:1,sync_enabled:false,poll_seconds:60}};
+  await applyConfig(cfg,desired);await assert.rejects(()=>readFile(file));
+  const target=join(cfg.codexHome,'profile.toml');await writeFile(target,'model = "local"\n');await symlink(target,file);
+  await applyConfig(cfg,{...desired,revision:2});assert.equal(await readFile(target,'utf8'),'model = "local"\n');
 });
 test('transcript identity validation and secret redaction exclude hidden reasoning',()=>{
   const rows=parseTranscript(transcript('credential pcpi_'+'b'.repeat(64)),id);
