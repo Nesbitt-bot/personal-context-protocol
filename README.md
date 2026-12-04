@@ -269,8 +269,9 @@ session-document format. The clipboard action opens a paste-recording dialog.
 See [session files](docs/session-files.md) for the format and merge behavior.
 
 Codex installed-instance settings and verified transcript sync are available in
-the [0.4.0 plugin release](docs/releases/codex-0.4.0.md). PCP stores desired settings
-and context; the authenticated local plugin applies settings and runs all agent work.
+the [0.4.3 plugin release](docs/releases/codex-0.4.3.md). PCP stores sync settings
+and context; the authenticated local plugin runs all agent work. Model and reasoning
+remain unknown to PCP and controlled by each local profile or session.
 
-[Codex 0.4.2](docs/releases/codex-0.4.2.md) connects through a browser approval link
+[Codex 0.4.3](docs/releases/codex-0.4.3.md) connects through a browser approval link
 at installation, with no manual credential copy.

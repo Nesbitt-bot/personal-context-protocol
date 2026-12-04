@@ -4,7 +4,7 @@ import { uiAuthHeaders, fetchSignedInUser } from '@/lib/client-auth';
 import type { PluginConfig } from '@/lib/plugin-contract';
 
 type RequestState = { suggested_config?: PluginConfig; bind_id: string; device_id: string; label: string; plugin_version: string; platform: string; capabilities: string[]; state: string; expires_at: string; };
-const initial: PluginConfig = { schema_version: 1, model: '', reasoning_effort: 'high', sync_enabled: true, poll_seconds: 30 };
+const initial: PluginConfig = { schema_version: 1, model: null, reasoning_effort: null, sync_enabled: true, poll_seconds: 30 };
 export function PluginBindApproval() {
   const [request, setRequest] = useState<RequestState | null>(null); const [config, setConfig] = useState(initial);
   const [account,setAccount]=useState('');
@@ -33,7 +33,7 @@ export function PluginBindApproval() {
     <p>Only approve a connection you just started on your own device. Device names are supplied by the requesting device. Approve this local Codex installation. The short-lived link identifies the device but contains no PCP credential. Your local plugin keeps its secret; this page only approves the connection.</p>
     {error && <p role="alert" className="text-red-600">{error}</p>}
     {request && <section className="space-y-3 rounded border p-4"><p><strong>{request.label}</strong> · {request.device_id}</p><p>Plugin {request.plugin_version} on {request.platform}</p><p className="text-sm">Expires {new Date(request.expires_at).toLocaleString()}</p>{request.state !== 'pending' && <p>State: {request.state}</p>}
-      {!approved && request.state === 'pending' && <><label className="block">Model<input className="w-full rounded border p-2" value={config.model} onChange={e=>setConfig({...config,model:e.target.value})}/></label><label className="block">Reasoning effort<select className="w-full rounded border p-2" value={config.reasoning_effort} onChange={e=>setConfig({...config,reasoning_effort:e.target.value as PluginConfig['reasoning_effort']})}>{['none','minimal','low','medium','high','xhigh','max'].map(v=><option key={v}>{v}</option>)}</select></label><button disabled={busy || !config.model} onClick={()=>void approve()} className="rounded bg-sky-700 px-4 py-2 text-white">{busy?'Approving…':'Approve this device'}</button></>}
+      {!approved && request.state === 'pending' && <><p className="text-sm">Model and reasoning remain unknown to PCP and are left unchanged on this Codex installation.</p><button disabled={busy} onClick={()=>void approve()} className="rounded bg-sky-700 px-4 py-2 text-white">{busy?'Approving…':'Approve this device'}</button></>}
       {approved && <p className="text-green-700">Approved. Return to the local Codex terminal; it will finish setup automatically.</p>}
     </section>}
   </main>;

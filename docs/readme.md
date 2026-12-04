@@ -221,13 +221,15 @@ See [session files](session-files.md) for the format and merge behavior.
 ## Local Codex instances
 
 PCP Settings includes installed plugins, observed versions/capabilities and
-pull-only desired settings. Local Codex hooks/watchers apply model defaults and
-sync transcripts; the server stores settings, receipts and diagnostic codes.
+pull-only sync settings. Local Codex hooks/watchers keep model and reasoning local
+to each profile or session while syncing transcripts; the server stores sync settings,
+receipts and diagnostic codes.
 Plugin archives are published from version tags through GitHub Releases. Server
 changes deploy from `main` through the existing Jenkins pipeline. See the
-[Codex 0.4.2 release guide](releases/codex-0.4.2.md) for installation and limitations.
+[Codex 0.4.3 release guide](releases/codex-0.4.3.md) for installation and limitations.
 
-Codex 0.4.2 adds browser-based device binding and safe marketplace replacement. The release installer starts login;
+Codex 0.4.3 keeps model and reasoning unknown to PCP and retains browser-based device binding
+and safe marketplace replacement. The release installer starts login;
 a signed-in user approves the device, and the plugin stores its private credential
 without manual copying. Existing connections survive upgrades. Marketplace-only
 installs can run `pcp-instance.mjs login --base <PCP-origin>` from the plugin bundle.
