@@ -1,16 +1,21 @@
 import { z } from 'zod';
 
-export const PLUGIN_VERSION = '0.4.2';
+export const PLUGIN_VERSION = '0.4.3';
 export const PLUGIN_PROTOCOL = 1;
 export const PLUGIN_CAPABILITIES = ['settings.pull.v1', 'session.merge.v1', 'sync.receipt.v1', 'diagnostics.codes.v1'];
 export const pluginConfigSchema = z.object({
   schema_version: z.literal(1),
-  model: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119}$/),
-  reasoning_effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']),
+  // Model selection is local/session-scoped in the MVP. Null means unknown and
+  // must never cause a local Codex config overwrite.
+  model: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119}$/).nullable().default(null),
+  reasoning_effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).nullable().default(null),
   sync_enabled: z.boolean(),
   poll_seconds: z.number().int().min(30).max(300),
 }).strict();
 export type PluginConfig = z.infer<typeof pluginConfigSchema>;
+export function normalizePluginConfig(config: PluginConfig): PluginConfig {
+  return { ...config, model: null, reasoning_effort: null };
+}
 export const diagnosticCodes = ['CONFIG_APPLIED', 'CONFIG_FAILED', 'SYNC_CONFIRMED', 'SYNC_FAILED', 'SOURCE_CHANGED', 'HANDOFF_UNVERIFIED', 'UPDATE_AVAILABLE', 'LOCAL_DRIFT'] as const;
 export const pluginReportSchema = z.object({
   protocol: z.literal(1),

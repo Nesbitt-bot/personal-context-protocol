@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { pluginInstances } from '@/lib/schema';
 import { authenticatePlugin, pluginError } from '@/lib/plugin-auth';
-import { pluginReportSchema, releaseInfo } from '@/lib/plugin-contract';
+import { normalizePluginConfig, pluginConfigSchema, pluginReportSchema, releaseInfo } from '@/lib/plugin-contract';
 export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   const instance = await authenticatePlugin(request);
@@ -16,5 +16,5 @@ export async function POST(request: NextRequest) {
   )).returning();
   if (!row) return pluginError('INSTANCE_CREDENTIAL_REJECTED', 401);
   return NextResponse.json({ instance_id: row.id, device_id: row.deviceId, revision: row.revision,
-    config: row.desiredConfig, release: releaseInfo() }, { headers: { 'Cache-Control': 'no-store' } });
+    config: normalizePluginConfig(pluginConfigSchema.parse(row.desiredConfig)), release: releaseInfo() }, { headers: { 'Cache-Control': 'no-store' } });
 }

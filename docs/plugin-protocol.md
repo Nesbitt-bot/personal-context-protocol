@@ -8,12 +8,15 @@ device_id,config}` and returns a one-time `pcpi_` credential. `PATCH
 revision conflicts return 409. These browser endpoints require OIDC; mutations
 require CSRF. Instance and break-glass credentials cannot administer settings.
 
-The strict config is `{schema_version:1,model,reasoning_effort,sync_enabled,
-poll_seconds}` (30–300 seconds). Provider credentials are never stored here.
+The strict config is `{schema_version:1,model:null,reasoning_effort:null,
+sync_enabled,poll_seconds}` (30–300 seconds). The model fields may be omitted;
+legacy supplied values are normalized to null. Model and reasoning are unknown in
+the MVP and remain local to the Codex profile or session; PCP never overwrites
+those local values. Provider credentials are never stored here.
 
 `POST /api/v1/plugin/check-in` authenticates a nonrevoked instance credential and
 stores protocol/version/platform/capabilities, applied revision, config state,
-effective default model, unresolved sync count, and up to 50 structured diagnostic
+an unknown effective model, unresolved sync count, and up to 50 structured diagnostic
 codes. Returns desired config/revision, bound device ID and recommended release.
 Plugin reports cannot mutate desired config. Invalid reports return 400; unknown
 applied revisions return 409. All responses containing settings are no-store.
@@ -61,4 +64,5 @@ The response contains a one-hour transcript-only credential, the session ID and
 relative `transcript_url`. Its token cannot append, rename or read other sessions.
 See [adapter installation and resume](adapter-install.md).
 
-
+Codex plugins older than 0.4.3 must be updated locally to accept unknown model
+settings. They reject the null settings instead of applying an assumed model.

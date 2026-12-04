@@ -768,7 +768,9 @@ async function applySchema() {
 
   await db.execute(sql`
     INSERT INTO schema_migrations (version, checksum)
-    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts'), ('027_plugin_instances', 'owner_scoped_pull_only_plugin_settings'), ('028_plugin_bind_requests', 'short_lived_user_approved_device_binding')
+    VALUES ('021_priority_optional', 'tasks_priority_nullable_default_unset'), ('022_session_presence', 'session_reporter_leases'), ('023_import_compaction_receipts', 'mirror_replay_fingerprints'), ('024_user_picture', 'oidc_profile_picture'), ('025_board_ownership', 'member_work_items'), ('026_sync_receipts', 'durable_server_confirmed_sync_receipts'), ('027_plugin_instances', 'owner_scoped_pull_only_plugin_settings'), ('028_plugin_bind_requests', 'short_lived_user_approved_device_binding'), ('029_plugin_unknown_model', 'model_and_reasoning_are_unknown_and_local')
     ON CONFLICT (version) DO NOTHING
   `);
+  await db.execute(sql`UPDATE plugin_instances SET desired_config = desired_config || '{"model":null,"reasoning_effort":null}'::jsonb WHERE desired_config->'model' IS DISTINCT FROM 'null'::jsonb OR desired_config->'reasoning_effort' IS DISTINCT FROM 'null'::jsonb`);
+  await db.execute(sql`UPDATE plugin_bind_requests SET desired_config = desired_config || '{"model":null,"reasoning_effort":null}'::jsonb WHERE desired_config IS NOT NULL AND (desired_config->'model' IS DISTINCT FROM 'null'::jsonb OR desired_config->'reasoning_effort' IS DISTINCT FROM 'null'::jsonb)`);
 }

@@ -2,7 +2,6 @@ import { hostname, homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
 import { VERSION, CAPABILITIES, atomic, origin, publicCall, load, json, locked } from './instance.mjs';
 import { cycle } from './poll.mjs';
 
@@ -20,12 +19,7 @@ export async function bind(base, file, { request = fetch, announce = console.inf
     let pending = await json(pendingFile,null);
     if(!pending || pending.baseUrl!==baseUrl || Date.parse(pending.expires_at)<=Date.now()) {
       const token = `pcpi_${randomBytes(32).toString('hex')}`;
-      const local = await readFile(join(process.env.CODEX_HOME || join(homedir(),'.codex'),'config.toml'),'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
-      const root = local.split(/^\s*\[/m)[0];
-      const model = root.match(/^model\s*=\s*["']([^"']+)["']/m)?.[1];
-      const effort = root.match(/^model_reasoning_effort\s*=\s*["']([^"']+)["']/m)?.[1];
-      const suggested_config = model && /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119}$/.test(model) && ['none','minimal','low','medium','high','xhigh','max'].includes(effort)
-        ? {schema_version:1,model,reasoning_effort:effort,sync_enabled:true,poll_seconds:30} : undefined;
+      const suggested_config = {schema_version:1,model:null,reasoning_effort:null,sync_enabled:true,poll_seconds:30};
       const result = await publicCall(baseUrl,'bind/request', {suggested_config,device_id:deviceId,label:`Codex on ${hostname()}`.slice(0,80),plugin_version:VERSION,platform:process.platform,capabilities:CAPABILITIES,credential_hash:createHash('sha256').update(token).digest('hex')},request);
       const approval = new URL(result.approval_url);
       if(approval.origin!==baseUrl || approval.pathname!=='/settings/plugin-bind' || !/^[a-f0-9]{64}$/.test(result.poll_code || '') || !Number.isFinite(Date.parse(result.expires_at)))throw Error('INVALID_BIND_RESPONSE');

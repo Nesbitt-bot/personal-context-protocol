@@ -271,3 +271,9 @@ Existing sessions and credentials are preserved.
 
 Adds expiring, single-use, user-approved device binding requests. Existing plugin
 instances and session ownership are unchanged.
+
+### 029_plugin_unknown_model
+
+Clears stored plugin model and reasoning defaults. The MVP leaves these values
+unknown so PCP cannot overwrite a local Codex profile or session with an incorrect
+model policy.

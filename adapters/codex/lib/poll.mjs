@@ -14,7 +14,7 @@ export async function cycle(cfg, request = fetch) {
     const agentVersion = await exec('codex', ['--version'], { timeout: 5000, windowsHide: true }).then(r => r.stdout.trim().slice(0, 80)).catch(() => 'unknown');
     let report = { protocol: 1, plugin_version: VERSION, agent_version: agentVersion, platform: process.platform,
       capabilities: CAPABILITIES, applied_revision: settings?.revision || 0, config_state: 'pending',
-      effective_model: settings?.config.model || null, ...await observations(cfg) };
+      effective_model: null, ...await observations(cfg) };
     const desired = await call(cfg, 'check-in', report, request);
     if (!desired.instance_id || !/^[a-zA-Z0-9._-]{1,80}$/.test(desired.device_id || '')) throw Error('INVALID_INSTANCE_IDENTITY');
     cfg.instanceId = desired.instance_id; cfg.deviceId = desired.device_id;
@@ -35,7 +35,7 @@ export async function cycle(cfg, request = fetch) {
         await syncTranscript(cfg, hook, request).catch(() => {}); // retained session retries next poll
       }
     }
-    report = { ...report, applied_revision: desired.revision, config_state: 'applied', effective_model: desired.config.model,
+    report = { ...report, applied_revision: desired.revision, config_state: 'applied', effective_model: null,
       ...await observations(cfg) };
     await call(cfg, 'check-in', report, request);
     return desired.config.poll_seconds;

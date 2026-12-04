@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db } from '@/lib/db';
 import { pluginBindRequests } from '@/lib/schema';
 import { createId } from '@/lib/auth';
-import { PLUGIN_CAPABILITIES, pluginConfigSchema } from '@/lib/plugin-contract';
+import { PLUGIN_CAPABILITIES, normalizePluginConfig, pluginConfigSchema } from '@/lib/plugin-contract';
 import { BIND_TTL_MS, approvalOrigin, bindCodeHash, newBindCode } from '@/lib/plugin-bind';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     if(count.n >= 1000)return false;
     await tx.insert(pluginBindRequests).values({ id, codeHash: bindCodeHash(code), pollHash: bindCodeHash(pollCode), credentialHash: parsed.data.credential_hash,
       deviceId: parsed.data.device_id, label: parsed.data.label, pluginVersion: parsed.data.plugin_version, platform: parsed.data.platform,
-      capabilities: parsed.data.capabilities, desiredConfig: parsed.data.suggested_config, expiresAt: expires });
+      capabilities: parsed.data.capabilities, desiredConfig: parsed.data.suggested_config ? normalizePluginConfig(parsed.data.suggested_config) : null, expiresAt: expires });
     return true;
   });
   if(!created)return NextResponse.json({error:'Unable to start binding: device enrollment / capacity - retry after existing requests expire.'},{status:429});
