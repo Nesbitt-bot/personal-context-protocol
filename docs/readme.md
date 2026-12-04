@@ -221,7 +221,8 @@ See [session files](session-files.md) for the format and merge behavior.
 ## Local Codex instances
 
 PCP Settings includes installed plugins, observed versions/capabilities and
-pull-only sync settings. Local Codex hooks/watchers keep model and reasoning local
+pull-only sync settings. Successful browser approval returns to this list, briefly
+highlights the added instance once, and lists instances by latest check-in. Local Codex hooks/watchers keep model and reasoning local
 to each profile or session while syncing transcripts; the server stores sync settings,
 receipts and diagnostic codes.
 Plugin archives are published from version tags through GitHub Releases. Server

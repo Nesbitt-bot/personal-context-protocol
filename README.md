@@ -274,4 +274,5 @@ and context; the authenticated local plugin runs all agent work. Model and reaso
 remain unknown to PCP and controlled by each local profile or session.
 
 [Codex 0.4.3](docs/releases/codex-0.4.3.md) connects through a browser approval link
-at installation, with no manual credential copy.
+at installation, with no manual credential copy. Approval returns to Settings,
+where the new instance is highlighted once and instances are ordered by last activity.
