@@ -1,3 +1,4 @@
+import { instanceHook } from './instance-hook.mjs';
 import { launch, close } from './codex-watch.mjs';
 import { settings } from './presence.mjs';
 import { register } from './registration.mjs';
@@ -8,8 +9,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     let input = '';
     for await (const chunk of process.stdin) input += chunk;
-    const { config, token } = await settings();
     const payload = JSON.parse(input);
+    if (await instanceHook(payload)) process.exit(0);
+    if (payload.hook_event_name === 'Stop') process.exit(0);
+    const { config, token } = await settings();
     if (payload.hook_event_name === 'SessionEnd') await close(payload.session_id, config, token);
     else {
       // Keep a verified thread retrying if PCP was offline at startup. Without

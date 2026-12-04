@@ -217,3 +217,12 @@ monitoring limit and updates are accepted for registered work for 24 hours.
 Session settings provide JSON file download/upload in the backend OpenSearch
 session-document format. The clipboard action opens a paste-recording dialog.
 See [session files](session-files.md) for the format and merge behavior.
+
+## Local Codex instances
+
+PCP Settings includes installed plugins, observed versions/capabilities and
+pull-only desired settings. Local Codex hooks/watchers apply model defaults and
+sync transcripts; the server stores settings, receipts and diagnostic codes.
+Plugin archives are published from version tags through GitHub Releases. Server
+changes deploy from `main` through the existing Jenkins pipeline. See the
+[Codex 0.4.0 release guide](releases/codex-0.4.0.md) for installation and limitations.

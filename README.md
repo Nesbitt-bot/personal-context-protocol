@@ -267,3 +267,7 @@ monitoring limit and updates are accepted for registered work for 24 hours.
 Session settings provide JSON file download/upload in the backend OpenSearch
 session-document format. The clipboard action opens a paste-recording dialog.
 See [session files](docs/session-files.md) for the format and merge behavior.
+
+Codex installed-instance settings and verified transcript sync are available in
+the [0.4.0 plugin release](docs/releases/codex-0.4.0.md). PCP stores desired settings
+and context; the authenticated local plugin applies settings and runs all agent work.

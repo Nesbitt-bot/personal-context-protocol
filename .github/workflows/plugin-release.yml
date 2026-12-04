@@ -1,0 +1,33 @@
+name: Codex plugin release
+on:
+  push:
+    tags: ['pcp-codex-v*']
+permissions:
+  contents: write
+concurrency:
+  group: plugin-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify version and plugin behavior
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node --input-type=module -e 'import {VERSION} from "./adapters/codex/lib/instance.mjs"; if(process.env.RELEASE_TAG!==`pcp-codex-v${VERSION}`)process.exit(1)'
+          node --test adapters/codex/*.test.mjs
+      - name: Package and validate
+        run: |
+          node scripts/plugins/package-codex.mjs
+          node dist/plugins/pcp-codex-v*/install.mjs --verify-only
+      - name: Publish immutable version assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/plugins/*.tar.gz dist/plugins/SHA256SUMS --verify-tag --title "Codex plugin ${RELEASE_TAG#pcp-codex-v}" --notes-file docs/releases/codex-0.4.0.md

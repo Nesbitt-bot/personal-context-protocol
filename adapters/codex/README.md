@@ -24,3 +24,11 @@ does not use message age to infer liveness. Without a matching OpenCode session-
 push receipt, a registered session is not verified in sync and stays red.
 
 The `pcp-resume` skill loads recorded history from an explicitly selected source key. For exact native continuation over SSH see [the adapter guide](../../docs/adapter-install.md).
+
+## Remote settings and verified sync (0.4.0)
+
+Use the versioned GitHub release and its checksum to install this plugin. Connect
+it from PCP Settings → Installed plugins, then run `node bin/pcp-instance.mjs enroll`.
+The local watcher pulls model/sync settings; PCP never operates the host. Existing
+legacy registration remains available until an instance is enrolled. See
+[installation, release and snapshot limitations](../../docs/releases/codex-0.4.0.md).

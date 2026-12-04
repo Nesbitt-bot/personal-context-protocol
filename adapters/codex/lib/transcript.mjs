@@ -1,0 +1,65 @@
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { join, relative, basename, isAbsolute } from 'node:path';
+import { createHash } from 'node:crypto';
+import { redactSecrets } from './redact.mjs';
+import { atomic, call, diagnostic, locked, json } from './instance.mjs';
+
+const digest = text => createHash('sha256').update(text).digest('hex');
+export function parseTranscript(text, id) {
+  const records = text.split('\n').filter(x => x.trim()).map(line => JSON.parse(line));
+  if (records.find(r => r.type === 'session_meta')?.payload?.id !== id) throw Error('TRANSCRIPT_IDENTITY_MISMATCH');
+  const seen = new Map(), messages = [];
+  for (const record of records) {
+    const p = record.payload;
+    if (record.type !== 'response_item' || p?.type !== 'message' || !['user','assistant'].includes(p.role) || p.channel === 'analysis' || p.recipient) continue;
+    const text = (typeof p.content === 'string' ? p.content : (p.content || []).filter(c => ['input_text','output_text','text'].includes(c.type)).map(c => c.text || '').join('\n')).trim();
+    if (!text || /^<(environment_context|subagent_notification|permissions instructions|system-reminder|turn_aborted|user_instructions)[ >]/.test(text)) continue;
+    const time = Date.parse(record.timestamp) || null;
+    const hash = digest(JSON.stringify(['codex', id, p.role, time, text]));
+    const occurrence = seen.get(hash) || 0; seen.set(hash, occurrence + 1);
+    const content = redactSecrets(text).text;
+    if (content.length > 100000) throw Error('TRANSCRIPT_MESSAGE_TOO_LARGE');
+    messages.push({ external_id: `${hash}:${occurrence}`, role: p.role, content, provider: 'codex',
+      ...(time && time >= 946684800000 ? { provider_timestamp: new Date(time).toISOString() } : {}) });
+  }
+  if (messages.length > 20000) throw Error('TRANSCRIPT_TOO_LARGE');
+  return messages;
+}
+export async function source(cfg, hook) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(hook.session_id || '')) throw Error('INVALID_SESSION_ID');
+  const root = await realpath(join(cfg.codexHome, 'sessions'));
+  const file = await realpath(hook.transcript_path), rel = relative(root, file);
+  if (rel.startsWith('..') || isAbsolute(rel) || !basename(file).endsWith(`-${hook.session_id}.jsonl`)) throw Error('TRANSCRIPT_OUTSIDE_CODEX');
+  if ((await stat(file)).size > 64 * 1024 * 1024) throw Error('TRANSCRIPT_TOO_LARGE');
+  return file;
+}
+export async function track(cfg, hook) {
+  const file = await source(cfg, hook);
+  await atomic(join(cfg.stateDir, 'sessions', `${hook.session_id}.json`), JSON.stringify({ session_id: hook.session_id, transcript_path: file }));
+}
+export async function syncTranscript(cfg, hook, request = fetch) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(hook.session_id || '')) throw Error('INVALID_SESSION_ID');
+  return locked(join(cfg.stateDir, `${hook.session_id}.lock`), async () => {
+    try {
+      const file = await source(cfg, hook), text = await readFile(file, 'utf8'), fingerprint = digest(text);
+      const messages = parseTranscript(text, hook.session_id);
+      if (!messages.length) return;
+      const receiptFile = join(cfg.stateDir, 'receipts', `${hook.session_id}.json`);
+      const old = await json(receiptFile, null);
+      if (old?.fingerprint === fingerprint && old.baseUrl === cfg.baseUrl && old.instance_id === cfg.instanceId && Date.now() - (old.verified_at || 0) < 300000) return old;
+      const base = { native_id: hook.session_id, fingerprint };
+      // Replaying identities repairs a lost local cursor and remains idempotent.
+      for (let i = 0; i < messages.length; i += 20) await call(cfg, 'sync', { ...base, messages: messages.slice(i, i + 20) }, request);
+      const checked = await call(cfg, 'sync', { ...base, messages: [], expected_ids: messages.map(m => m.external_id), expected_hash: digest(JSON.stringify(messages.map(m => [m.external_id, m.role, m.content]))) }, request);
+      if (!checked.verified || checked.external_key !== `${cfg.deviceId}:codex:${hook.session_id}` ||
+        checked.sync?.source_fingerprint !== fingerprint || checked.sync?.state !== 'synced') throw Error('REMOTE_TRANSCRIPT_MISMATCH');
+      if (digest(await readFile(file, 'utf8')) !== fingerprint) {
+        await call(cfg, 'sync', { ...base, messages: [] }, request);
+        await diagnostic(cfg, 'SOURCE_CHANGED', hook.session_id); return;
+      }
+      const receipt = { fingerprint, baseUrl: cfg.baseUrl, instance_id: cfg.instanceId, session_id: checked.session_id, turns: messages.length, verified_at: Date.now() };
+      await atomic(receiptFile, JSON.stringify(receipt));
+      await diagnostic(cfg, 'SYNC_CONFIRMED', hook.session_id); return receipt;
+    } catch (e) { await diagnostic(cfg, 'SYNC_FAILED', hook.session_id); throw e; }
+  });
+}

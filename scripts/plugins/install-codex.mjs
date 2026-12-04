@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+import { readFile, lstat, readdir, mkdir, copyFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join, resolve, relative } from 'node:path';
+import { homedir } from 'node:os';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+const root=fileURLToPath(new URL('.',import.meta.url));
+try {
+  const manifest=JSON.parse(await readFile(join(root,'release.json')));
+  const actual=[];
+  async function walk(dir) {for(const name of await readdir(dir)){const file=join(dir,name),info=await lstat(file);if(info.isSymbolicLink())throw Error('symlink');if(info.isDirectory())await walk(file);else actual.push(relative(root,file));}}
+  await walk(root);
+  if(actual.some(name=>name!=='release.json'&&!Object.hasOwn(manifest.files,name)))throw Error('unlisted file');
+  for(const [name,hash] of Object.entries(manifest.files)) {
+    if(name.startsWith('/')||name.split('/').includes('..'))throw Error('unsafe path');
+    if(createHash('sha256').update(await readFile(join(root,name))).digest('hex')!==hash)throw Error('checksum mismatch');
+  }
+  const plugin=JSON.parse(await readFile(join(root,'adapters/codex/.codex-plugin/plugin.json')));
+  if(plugin.version!==manifest.version||manifest.protocol!==1)throw Error('version mismatch');
+  if(process.argv.includes('--verify-only')) {console.info(`Verified Codex plugin ${manifest.version}; source ${manifest.source_sha}`);process.exit(0);}
+  const codexHome=process.env.CODEX_HOME||join(homedir(),'.codex');
+  await mkdir(join(codexHome,'pcp-backups'),{recursive:true,mode:0o700});
+  await copyFile(join(codexHome,'config.toml'),join(codexHome,'pcp-backups',`config-${Date.now()}.toml`)).catch(e=>{if(e.code!=='ENOENT')throw e;});
+  execFileSync('codex',['plugin','marketplace','add',resolve(root),'--json'],{stdio:'inherit',timeout:60000});
+  execFileSync('codex',['plugin','add','pcp@personal-context-protocol','--json'],{stdio:'inherit',timeout:60000});
+  const {load,atomic}=await import('./adapters/codex/lib/instance.mjs');
+  const cfg=await load().catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+  if(cfg)await atomic(join(cfg.stateDir,'watch-version.json'),JSON.stringify(manifest.version));
+  console.info(`Installed Codex plugin ${manifest.version}. Restart Codex so its hooks load this version. Existing enrollment and sync receipts are preserved.`);
+} catch {
+  console.error('Plugin installation incomplete: local installer / package or Codex validation failed. Verify the release checksum and inspect the local Codex installation.');process.exitCode=1;
+}

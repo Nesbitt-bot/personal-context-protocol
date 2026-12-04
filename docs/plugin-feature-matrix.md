@@ -10,3 +10,10 @@
 | Importer (`adapters/session-import`) | Imports saved coding sessions and maps projects/workspaces across devices. | Supplies recorded history; it does not launch a provider. |
 
 See the [installation and resume guide](adapter-install.md) and the [migration and dashboard plan](plans/agent-plugin-migration.md).
+
+## Codex 0.4.0 installed-instance MVP
+
+Codex now supports owner-scoped remote settings, observed versions/capabilities,
+local polling, append-only transcript identity verification and checked snapshot
+handoff. Other adapters retain their existing behavior; this release does not
+claim cross-provider settings support. See [release and limitations](releases/codex-0.4.0.md).
