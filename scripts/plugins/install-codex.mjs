@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, lstat, readdir, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, lstat, readdir, mkdir, copyFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, resolve, relative } from 'node:path';
 import { homedir } from 'node:os';
@@ -22,8 +22,25 @@ try {
   const codexHome=process.env.CODEX_HOME||join(homedir(),'.codex');
   await mkdir(join(codexHome,'pcp-backups'),{recursive:true,mode:0o700});
   await copyFile(join(codexHome,'config.toml'),join(codexHome,'pcp-backups',`config-${Date.now()}.toml`)).catch(e=>{if(e.code!=='ENOENT')throw e;});
-  execFileSync('codex',['plugin','marketplace','add',resolve(root),'--json'],{stdio:'inherit',timeout:60000});
-  execFileSync('codex',['plugin','add','pcp@personal-context-protocol','--json'],{stdio:'inherit',timeout:60000});
+  const listed=JSON.parse(execFileSync('codex',['plugin','marketplace','list','--json'],{encoding:'utf8',timeout:60000}));
+  const prior=listed.marketplaces?.find(entry=>entry.name==='personal-context-protocol');
+  const previousSource=prior?.marketplaceSource?.source || prior?.root;
+  const changing=prior && resolve(prior.root)!==resolve(root);
+  if(changing) {
+    if(!previousSource)throw Error('Cannot recover prior marketplace source');
+    await writeFile(join(codexHome,'pcp-backups',`marketplace-${Date.now()}.json`),JSON.stringify(prior),{mode:0o600,flag:'wx'});
+    execFileSync('codex',['plugin','marketplace','remove','personal-context-protocol','--json'],{stdio:'inherit',timeout:60000});
+  }
+  try {
+    execFileSync('codex',['plugin','marketplace','add',resolve(root),'--json'],{stdio:'inherit',timeout:60000});
+    execFileSync('codex',['plugin','add','pcp@personal-context-protocol','--json'],{stdio:'inherit',timeout:60000});
+  } catch(error) {
+    if(changing) {
+      try {execFileSync('codex',['plugin','marketplace','remove','personal-context-protocol','--json'],{stdio:'pipe',timeout:60000});}catch{}
+      execFileSync('codex',['plugin','marketplace','add',previousSource,...(prior.marketplaceSource?.ref?['--ref',prior.marketplaceSource.ref]:[]),'--json'],{stdio:'inherit',timeout:60000});
+    }
+    throw error;
+  }
   const {load,atomic}=await import('./adapters/codex/lib/instance.mjs');
   const cfg=await load().catch(e=>{if(e.code==='ENOENT')return null;throw e;});
   if(cfg)await atomic(join(cfg.stateDir,'watch-version.json'),JSON.stringify(manifest.version));

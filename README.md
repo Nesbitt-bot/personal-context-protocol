@@ -231,13 +231,13 @@ through PCP grants. Manage access in the agent dashboard `/adapters`. Groups
 start empty. Image/GIF turns reach the model and appear in authorized PCP history.
 See [release details](docs/versions/v0.4.0.md) for storage, limits and deployment.
 
-### Voice and isolated group actions (0.4.1)
+### Voice and isolated group actions (0.4.2)
 
 AstrBot transcribes voice through the local Whisper container and PCP stores
 the normalized voice attachment alongside its transcript. `/adapters` creates
 restricted agents for explicitly allowed groups; `pcp_execute` runs commands
 in a networkless, non-root container with a per-chat workspace. Group access
-starts empty. See `docs/versions/v0.4.1.md` for limits and deployment.
+starts empty. See `docs/versions/v0.4.2.md` for limits and deployment.
 
 ## Outbound multimedia (0.4.2)
 
@@ -272,5 +272,5 @@ Codex installed-instance settings and verified transcript sync are available in
 the [0.4.0 plugin release](docs/releases/codex-0.4.0.md). PCP stores desired settings
 and context; the authenticated local plugin applies settings and runs all agent work.
 
-[Codex 0.4.1](docs/releases/codex-0.4.1.md) connects through a browser approval link
+[Codex 0.4.2](docs/releases/codex-0.4.2.md) connects through a browser approval link
 at installation, with no manual credential copy.

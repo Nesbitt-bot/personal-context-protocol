@@ -613,3 +613,14 @@ Append what this round actually did below:
   restoration after sign-in, prefilled current model, approval, automatic private
   credential creation and reported applied revision. Test auth existed only in the
   disposable local database. Production user approval is not simulated.
+
+## 2026-12-04 — Safe Codex marketplace upgrade (server 0.4.14 / Codex 0.4.2)
+
+- The installer now detects an existing `personal-context-protocol` marketplace,
+  backs up its registration, replaces it with the released package, and restores
+  the previous source if the upgrade fails. Existing Codex config, credentials,
+  hooks and PCP instance state remain in place.
+- Passed 461 unit and PostgreSQL tests, typecheck, version consistency, all 11
+  Codex adapter tests, and the production build with a disposable PostgreSQL
+  instance. Sphinx documentation validation was not run because `sphinx-build`
+  is not installed in this environment.
