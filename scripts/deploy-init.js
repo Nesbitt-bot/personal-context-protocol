@@ -607,6 +607,8 @@ async function main() {
       await tx`SELECT pg_advisory_xact_lock(21980, 30)`;
       const [installed] = await tx`SELECT 1 FROM schema_migrations WHERE version = '030_notifications'`;
       if (!installed) await tx.unsafe(await readFile(join(__dirname, '../drizzle/030_notifications.sql'), 'utf8'));
+      const [historyInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '032_notification_history'`;
+      if (!historyInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/032_notification_history.sql'), 'utf8'));
     });
 
     await sql`

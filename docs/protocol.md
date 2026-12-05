@@ -866,19 +866,17 @@ so rather than a `500` that says nothing.
 
 ### GET `/events`
 
-The instance-wide activity log for the UI token holder. Every write path
-already records an event — `session.created`, `message.appended`,
-`token.created`, `token.deleted`, `topic.created`, `session.renamed`,
-`compaction.recorded` — but nothing read them back, so the table grew and
-answered no questions.
+Recorded PCP activity, newest first. Admins can see all entries. Members can
+see entries for sessions they can access.
 
-Query parameters: `limit` (1–200, default 50), `action`, `actor`, `session_id`.
-Session titles are resolved in one extra query, since an id alone does not say
-which conversation a line is about.
+- `limit` (1–200, default 50) and `page` (1–1000, default 1) control pagination.
+- `action`, `actor`, and `session_id` are exact filters.
+- `q` matches literal text case-insensitively in the action, actor, session ID,
+  session title, and JSON details. The server trims it to 120 characters.
 
-This is deliberately not a request log: on serverless each instance would keep
-its own in-memory buffer and show a partial picture, whereas these events are
-in Postgres and every reader sees the same history.
+The response contains `events`, `limit`, `page`, `query`, and `has_more`.
+When `q` is set, entries include `details_text` so the UI can highlight the
+matches in the same representation the server searched.
 
 ## Execution and image attachments (0.4.0)
 
@@ -973,7 +971,15 @@ and the normal UI CSRF protection for writes.
 - `task.updated` covers deadlines, importance, stage, descriptions, expected
   turns, and projects. One update groups the names of the changed fields.
 
-`POST /api/v1/notifications/test` sends a rate-limited test to the saved device.
+`POST /api/v1/notifications/test` sends a rate-limited test to the saved device
+and records its result. A successful response indicates Bark accepted the push.
+
+`GET /api/v1/notifications/history` returns the signed-in user's delivery
+attempts in `{ history, next_cursor }`, newest first. Use `limit` (1–50,
+default 20) and pass `next_cursor` as `before` to read the next page. A null
+cursor means there are no older results. Attempts include a timestamp,
+notification text, attempt number, and `sent`, `retrying`, `failed`, or
+`skipped` status. Removing the saved device keeps the history available.
 
 `POST /api/v1/notifications/dispatch` is for the PCP notification worker and
 requires its derived service credential. It records expired leases, claims

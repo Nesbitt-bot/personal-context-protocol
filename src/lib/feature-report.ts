@@ -66,6 +66,13 @@ export const FEATURES: Feature[] = [
     routes: ['/api/v1/manager/sessions/by-key/:key'],
     description: 'Idempotent push from an external sync worker, keyed by its own session identity.',
   },
+  {
+    id: 'notification-history',
+    label: 'Bark notification history',
+    migration: '032_notification_history',
+    routes: ['/api/v1/notifications/test', '/api/v1/notifications/history'],
+    description: 'Test results and delivery attempts for the signed-in user.',
+  },
 ]
 
 export type FeatureStatus = Feature & { present: boolean }

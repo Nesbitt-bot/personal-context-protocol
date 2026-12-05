@@ -654,6 +654,8 @@ async function applySchema() {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(21980, 30)`);
     const [installed] = await tx.execute(sql`SELECT 1 FROM schema_migrations WHERE version = '030_notifications'`);
     if (!installed) await tx.execute(sql.raw(await readFile(join(process.cwd(), 'drizzle/030_notifications.sql'), 'utf8')));
+    const [historyInstalled] = await tx.execute(sql`SELECT 1 FROM schema_migrations WHERE version = '032_notification_history'`);
+    if (!historyInstalled) await tx.execute(sql.raw(await readFile(join(process.cwd(), 'drizzle/032_notification_history.sql'), 'utf8')));
   });
 
   await db.execute(sql`

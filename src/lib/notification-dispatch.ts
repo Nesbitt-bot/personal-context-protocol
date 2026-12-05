@@ -5,7 +5,7 @@ import { visibleTasksFilter } from './board-access';
 import { visibleSessionsFilter } from './session-access';
 import { sessions, tasks } from './schema';
 import { LEASE_MS } from './presence';
-import { notificationEvents } from './notification-types';
+import { notificationEvents, type NotificationDeliveryStatus } from './notification-types';
 
 const labels = new Map<string, string>(notificationEvents);
 type Delivery = { id: string; user_id: string; kind: string; object_id: string; fields: string[]; attempts: number };
@@ -49,7 +49,10 @@ export async function dispatchNotifications(
       JOIN notification_deliveries d ON d.user_id = n.user_id
       WHERE d.id = ${delivery.id} AND ${delivery.kind} = ANY(n.subscriptions)`);
     const label = labels.get(delivery.kind);
-    let retry = false;
+    let status: NotificationDeliveryStatus = 'skipped';
+    let title = label ?? delivery.kind;
+    let body = '';
+    let detail = 'The subscription or the task/session was unavailable.';
     if (recipient && label) {
       const actor = { kind: 'user' as const, userId: delivery.user_id, displayName: '', isAdmin: recipient.is_admin };
       const [object] = delivery.kind.startsWith('task.')
@@ -58,15 +61,36 @@ export async function dispatchNotifications(
       if (object) {
         let key: string | undefined;
         try { key = decryptBarkKey(recipient.bark_key, delivery.user_id); } catch { /* Re-enter the key after rotating the instance secret. */ }
-        const fields = delivery.fields.length ? `\nChanged: ${delivery.fields.join(', ')}` : '';
-        if (key) retry = (await send(key, `PCP · ${label}`, `${object.title.slice(0, 140)}${fields}`)) === 'retry';
+        if (key) {
+          const fields = delivery.fields.length ? `\nChanged: ${delivery.fields.join(', ')}` : '';
+          title = `PCP · ${label}`;
+          body = `${object.title.slice(0, 140)}${fields}`;
+          const result = await send(key, title, body);
+          status = result === 'sent' ? 'sent' : result === 'retry' && delivery.attempts < 5 ? 'retrying' : 'failed';
+          detail = result === 'sent' ? 'Bark accepted the notification.' : result === 'rejected'
+            ? 'Bark rejected the notification.' : status === 'retrying' ? 'Temporary Bark error. Another attempt is scheduled.'
+              : 'Bark could not be reached after five attempts.';
+        } else {
+          status = 'failed';
+          detail = 'The saved Bark key could not be read. Re-enter it in Settings.';
+        }
       }
     }
-    if (retry && delivery.attempts < 5) {
-      await db.execute(sql`UPDATE notification_deliveries SET available_at = now() + ${15 * 2 ** delivery.attempts} * interval '1 second' WHERE id = ${delivery.id}`);
-    } else {
-      await db.execute(sql`DELETE FROM notification_deliveries WHERE id = ${delivery.id}`);
-    }
+    await db.transaction(async tx => {
+      const current = sql`id = ${delivery.id} AND attempts = ${delivery.attempts}`;
+      const [changed] = status === 'retrying'
+        ? await tx.execute(sql`UPDATE notification_deliveries
+            SET available_at = now() + ${15 * 2 ** delivery.attempts} * interval '1 second'
+            WHERE ${current} RETURNING id`)
+        : await tx.execute(sql`DELETE FROM notification_deliveries WHERE ${current} RETURNING id`);
+      if (changed || status !== 'skipped') {
+        // Removing/replacing a device can clear a claimed queue row while Bark is answering.
+        // Keep the result of actual attempts. A deleted user has no history to keep.
+        await tx.execute(sql`INSERT INTO notification_history (user_id, kind, object_id, status, title, body, detail, attempt)
+          SELECT id, ${delivery.kind}, ${delivery.object_id}, ${status}, ${title}, ${body}, ${detail}, ${delivery.attempts}
+          FROM users WHERE id = ${delivery.user_id} FOR KEY SHARE`);
+      }
+    });
   }));
   return deliveries.length;
 }
