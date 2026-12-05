@@ -13,7 +13,7 @@
  * actually present, and the recent activity, in one place.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { readJsonResponse } from '@/lib/http';
 import { diagnosticMessage, errorCause } from '@/lib/logging';
@@ -46,6 +46,7 @@ type EventRow = {
   session_id: string | null;
   session_title: string | null;
   details: Record<string, unknown>;
+  details_text?: string | null;
   created_at: string;
 };
 
@@ -57,45 +58,80 @@ export function DiagnosticsPanel({ enabled }: { enabled: boolean }) {
   const [events, setEvents] = useState<EventRow[] | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [eventLoading, setEventLoading] = useState(true);
+  const [eventPage, setEventPage] = useState(1);
+  const [eventQuery, setEventQuery] = useState('');
+  const [eventRefresh, setEventRefresh] = useState(0);
+  const [highlightedQuery, setHighlightedQuery] = useState('');
+  const [eventHasMore, setEventHasMore] = useState(false);
+  const [eventError, setEventError] = useState('');
+  const eventScroll = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    setEventLoading(true);
+    setEventError('');
+    async function loadEvents() {
+      try {
+        const params = new URLSearchParams({ limit: '25', page: String(eventPage), q: eventQuery.trim() });
+        const response = await fetch(`/api/v1/events?${params}`, {
+          headers: uiAuthHeaders(), cache: 'no-store', signal: controller.signal,
+        });
+        const list = await readJsonResponse(response, {
+          consequence: 'Unable to read the activity log',
+          moduleProcess: 'settings / event request',
+          fallbackCause: 'the events endpoint did not return JSON',
+        });
+        if (!response.ok || list.error) throw new Error(list.error || 'Unable to read the activity log.');
+        if (controller.signal.aborted) return;
+        setEvents(list.events as EventRow[]);
+        setHighlightedQuery(list.query ?? '');
+        setEventHasMore(list.has_more === true);
+        if (eventScroll.current) eventScroll.current.scrollTop = 0;
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setEventError(diagnosticMessage({
+          consequence: 'Unable to read the activity log',
+          moduleProcess: 'settings / event request',
+          cause: errorCause(err),
+        }));
+        setEvents([]);
+        setEventHasMore(false);
+      } finally {
+        if (!controller.signal.aborted) setEventLoading(false);
+      }
+    }
+    const timer = window.setTimeout(() => void loadEvents(), 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [enabled, eventPage, eventQuery, eventRefresh]);
 
   const load = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
     setError('');
     try {
-      const headers = uiAuthHeaders();
-      const [diagRes, eventRes] = await Promise.all([
-        fetch('/api/v1/diagnostics', { headers }),
-        fetch('/api/v1/events?limit=50', { headers }),
-      ]);
-
-      const diag = await readJsonResponse(diagRes, {
+      const response = await fetch('/api/v1/diagnostics', { headers: uiAuthHeaders(), cache: 'no-store' });
+      const diag = await readJsonResponse(response, {
         consequence: 'Unable to read diagnostics',
         moduleProcess: 'settings / diagnostics request',
         fallbackCause: 'the diagnostics endpoint did not return JSON',
       });
-      if (!diagRes.ok || diag.error) {
-        // A 404 here is itself the answer: this build predates diagnostics.
-        setError(
-          diagRes.status === 404
-            ? 'This deployment does not serve /api/v1/diagnostics, so it was built before this panel existed.'
-            : diag.error || 'Unable to read diagnostics.',
-        );
+      if (!response.ok || diag.error) {
+        setError(response.status === 404
+          ? 'This deployment does not serve /api/v1/diagnostics, so it was built before this panel existed.'
+          : diag.error || 'Unable to read diagnostics.');
         return;
       }
       setData(diag as Diagnostics);
-
-      const list = await readJsonResponse(eventRes, {
-        consequence: 'Unable to read the activity log',
-        moduleProcess: 'settings / event request',
-        fallbackCause: 'the events endpoint did not return JSON',
-      });
-      setEvents(eventRes.ok && !list.error ? ((list.events ?? []) as EventRow[]) : []);
     } catch (err) {
       setError(diagnosticMessage({
         consequence: 'Unable to read diagnostics',
         moduleProcess: 'settings / diagnostics request',
-        cause: `browser could not reach the diagnostics endpoints; ${errorCause(err)}`,
+        cause: `browser could not reach the diagnostics endpoint; ${errorCause(err)}`,
       }));
     } finally {
       setLoading(false);
@@ -104,10 +140,16 @@ export function DiagnosticsPanel({ enabled }: { enabled: boolean }) {
 
   useEffect(() => { void load(); }, [load]);
 
+  function refreshAll() {
+    void load();
+    setEventPage(1);
+    setEventRefresh(value => value + 1);
+  }
+
   if (!enabled) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className={CARD}>
         <div className="mb-4 flex items-center gap-3">
           <div className="rounded-md bg-slate-950 p-3 text-white dark:bg-sky-400 dark:text-slate-950">
@@ -119,7 +161,7 @@ export function DiagnosticsPanel({ enabled }: { enabled: boolean }) {
           </div>
           <button
             className="inline-flex items-center gap-2 rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-            onClick={() => void load()}
+            onClick={refreshAll}
             disabled={loading}
             type="button"
           >
@@ -208,53 +250,90 @@ export function DiagnosticsPanel({ enabled }: { enabled: boolean }) {
         )}
       </div>
 
-      <div className={CARD}>
-        <p className={LABEL}>Recent activity</p>
-        <h2 className="mb-1 text-lg font-semibold text-slate-950 dark:text-white">Event log</h2>
+      <section className={`${CARD} min-w-0`} aria-labelledby="event-log-heading" aria-busy={eventLoading}>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className={LABEL}>Recent activity</p>
+            <h2 id="event-log-heading" className="text-lg font-semibold text-slate-950 dark:text-white">Event log</h2>
+          </div>
+        </div>
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
-          Every recorded write, newest first. Stored in Postgres, so this is the whole instance rather than one server.
+          Every recorded write, newest first. Search covers actions, actors, session titles, and event details.
         </p>
+        <label className="mb-3 block">
+          <span className="sr-only">Search event log</span>
+          <input
+            type="search"
+            maxLength={120}
+            value={eventQuery}
+            onChange={(event) => {
+              setEventQuery(event.target.value);
+              setEventPage(1);
+            }}
+            placeholder="Search event log"
+            className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-sky-400"
+          />
+        </label>
 
-        {events === null && !error && <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>}
-        {events !== null && events.length === 0 && (
-          <p className="text-sm text-slate-500 dark:text-slate-400">Nothing recorded yet.</p>
+        {eventError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{eventError}</p>}
+        {!eventLoading && !eventError && events?.length === 0 && (
+          <p className="text-sm text-slate-500 dark:text-slate-400">{highlightedQuery ? 'No matching events.' : 'Nothing recorded yet.'}</p>
         )}
 
         {events !== null && events.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <div ref={eventScroll} tabIndex={0} role="region" aria-label="Event entries" className="max-h-[min(28rem,60vh)] overflow-auto rounded-md border border-slate-200 dark:border-slate-800">
+            <table className="w-full min-w-[40rem] text-left text-sm">
+              <thead className="sticky top-0 z-10 border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                 <tr>
-                  <th className="py-2 pr-3 font-semibold">When</th>
-                  <th className="py-2 pr-3 font-semibold">Action</th>
-                  <th className="py-2 pr-3 font-semibold">Actor</th>
-                  <th className="py-2 font-semibold">Session</th>
+                  <th className="px-3 py-2 pr-3 font-semibold">When</th>
+                  <th className="px-3 py-2 pr-3 font-semibold">Action</th>
+                  <th className="px-3 py-2 pr-3 font-semibold">Actor</th>
+                  <th className="px-3 py-2 pr-3 font-semibold">Session</th>
+                  <th className="px-3 py-2 font-semibold">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {events.map((row) => (
                   <tr key={row.id}>
-                    <td className="whitespace-nowrap py-2 pr-3 font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">
                       {new Date(row.created_at).toLocaleString()}
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="px-3 py-2">
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        {row.action}
+                        <Highlight value={row.action} query={highlightedQuery} />
                       </span>
                     </td>
-                    <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{row.actor}</td>
-                    <td className="py-2 text-slate-600 dark:text-slate-300">
-                      {row.session_title ?? row.session_id ?? '—'}
+                    <td className="px-3 py-2 text-slate-600 dark:text-slate-300"><Highlight value={row.actor} query={highlightedQuery} /></td>
+                    <td className="max-w-xs break-words px-3 py-2 text-slate-600 dark:text-slate-300">
+                      <Highlight value={row.session_title ?? row.session_id ?? '—'} query={highlightedQuery} />
+                      {row.session_title && row.session_id && (
+                        <span className="block font-mono text-xs text-slate-500 dark:text-slate-400"><Highlight value={row.session_id} query={highlightedQuery} /></span>
+                      )}
                     </td>
+                    <td className="max-w-[24rem] break-all px-3 py-2 font-mono text-xs text-slate-500 dark:text-slate-400"><Highlight value={row.details_text ?? JSON.stringify(row.details)} query={highlightedQuery} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <button type="button" disabled={eventLoading || eventPage === 1} onClick={() => setEventPage(page => page - 1)} className="rounded-md border border-slate-200 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-slate-700 dark:text-slate-200">Previous</button>
+          <span className="text-xs text-slate-500 dark:text-slate-400">{eventLoading ? 'Loading…' : `Page ${eventPage}`}</span>
+          <button type="button" disabled={eventLoading || !eventHasMore} onClick={() => setEventPage(page => page + 1)} className="rounded-md border border-slate-200 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-slate-700 dark:text-slate-200">Next</button>
+        </div>
+      </section>
     </div>
   );
+}
+
+function Highlight({ value, query }: { value: string; query: string }) {
+  if (!query) return <>{value}</>;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = value.split(new RegExp(`(${escaped})`, 'ig'));
+  return <>{parts.map((part, index) => part.toLowerCase() === query.toLowerCase()
+    ? <mark key={`${part}-${index}`} className="rounded bg-amber-200 px-0.5 text-slate-950 dark:bg-amber-500 dark:text-slate-950">{part}</mark>
+    : <span key={`${part}-${index}`}>{part}</span>)}</>;
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'ok' | 'error' }) {

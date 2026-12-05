@@ -163,10 +163,7 @@ export default function SettingsPage() {
           </div>
         </form>}
 
-        {/* What this deployment is and what it has been doing. Answering
-            either question previously meant probing the API by hand. */}
         {signedIn && !showRecoverySettings && <PluginInstances />}
-        <DiagnosticsPanel enabled={signedIn} />
         {signedIn && !showRecoverySettings && <NotificationSettingsPanel />}
 
         {signedIn && <section className="rounded-md border border-slate-200 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900">
@@ -184,6 +181,7 @@ export default function SettingsPage() {
           </button>
           {!showRecoverySettings && <p role="status">{status}</p>}
         </section>}
+        <DiagnosticsPanel enabled={signedIn} />
       </section>
     </main>
   );
