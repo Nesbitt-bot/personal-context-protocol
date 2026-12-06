@@ -609,6 +609,8 @@ async function main() {
       if (!installed) await tx.unsafe(await readFile(join(__dirname, '../drizzle/030_notifications.sql'), 'utf8'));
       const [historyInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '032_notification_history'`;
       if (!historyInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/032_notification_history.sql'), 'utf8'));
+      const [devicesInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '033_notification_devices'`;
+      if (!devicesInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/033_notification_devices.sql'), 'utf8'));
     });
 
     await sql`

@@ -8,7 +8,18 @@ import { LEASE_MS } from './presence';
 import { notificationEvents, type NotificationDeliveryStatus } from './notification-types';
 
 const labels = new Map<string, string>(notificationEvents);
-type Delivery = { id: string; user_id: string; kind: string; object_id: string; fields: string[]; attempts: number };
+type Delivery = {
+  id: string;
+  user_id: string;
+  kind: string;
+  object_id: string;
+  fields: string[];
+  attempts: number;
+  device_id: string;
+  device_nickname: string;
+  event_id: string;
+  event_at: string;
+};
 
 export async function expireSessionConnections() {
   await db.transaction(async tx => {
@@ -42,11 +53,13 @@ export async function dispatchNotifications(
       ORDER BY available_at, id LIMIT 8 FOR UPDATE SKIP LOCKED
     )
     UPDATE notification_deliveries d SET available_at = now() + interval '90 seconds', attempts = attempts + 1
-    FROM due WHERE d.id = due.id RETURNING d.*`);
+    FROM due WHERE d.id = due.id
+    RETURNING d.id::text, d.user_id, d.kind, d.object_id, d.fields, d.attempts, d.device_id,
+      d.device_nickname, d.event_id::text, d.created_at::text AS event_at`);
   await Promise.all(deliveries.map(async delivery => {
-    const [recipient] = await db.execute<{ bark_key: string; is_admin: boolean }>(sql`
-      SELECT n.bark_key, u.is_admin FROM notification_settings n JOIN users u ON u.id = n.user_id
-      JOIN notification_deliveries d ON d.user_id = n.user_id
+    const [recipient] = await db.execute<{ bark_key: string; is_admin: boolean; nickname: string }>(sql`
+      SELECT n.bark_key, u.is_admin, n.nickname FROM notification_settings n JOIN users u ON u.id = n.user_id
+      JOIN notification_deliveries d ON d.user_id = n.user_id AND d.device_id = n.id
       WHERE d.id = ${delivery.id} AND ${delivery.kind} = ANY(n.subscriptions)`);
     const label = labels.get(delivery.kind);
     let status: NotificationDeliveryStatus = 'skipped';
@@ -86,8 +99,10 @@ export async function dispatchNotifications(
       if (changed || status !== 'skipped') {
         // Removing/replacing a device can clear a claimed queue row while Bark is answering.
         // Keep the result of actual attempts. A deleted user has no history to keep.
-        await tx.execute(sql`INSERT INTO notification_history (user_id, kind, object_id, status, title, body, detail, attempt)
-          SELECT id, ${delivery.kind}, ${delivery.object_id}, ${status}, ${title}, ${body}, ${detail}, ${delivery.attempts}
+        await tx.execute(sql`INSERT INTO notification_history
+          (user_id, kind, object_id, status, title, body, detail, attempt, device_id, device_nickname, event_id, event_at)
+          SELECT id, ${delivery.kind}, ${delivery.object_id}, ${status}, ${title}, ${body}, ${detail}, ${delivery.attempts},
+            ${delivery.device_id}, ${recipient?.nickname ?? delivery.device_nickname}, ${delivery.event_id}::bigint, ${delivery.event_at}::timestamptz
           FROM users WHERE id = ${delivery.user_id} FOR KEY SHARE`);
       }
     });

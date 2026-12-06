@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const auth = await authenticateUi(request);
   if ('error' in auth) return authErrorResponse(auth);
   if (auth.actor.kind !== 'user') return NextResponse.json({ error: 'Sign in with your PCP account.' }, { status: 403 });
-  const [row] = await db.execute<{ subscriptions: string[] }>(sql`SELECT subscriptions FROM notification_settings WHERE user_id = ${auth.userId}`);
+  const [row] = await db.execute<{ subscriptions: string[] }>(sql`SELECT subscriptions FROM notification_settings WHERE user_id = ${auth.userId} AND id = 'legacy'`);
   return settings(Boolean(row), row?.subscriptions ?? []);
 }
 
@@ -38,13 +38,13 @@ export async function PUT(request: NextRequest) {
     if (key) {
       await tx.execute(sql`INSERT INTO notification_settings (user_id, bark_key, subscriptions)
         VALUES (${auth.userId}, ${encryptBarkKey(key, auth.userId)}, ${array})
-        ON CONFLICT (user_id) DO UPDATE SET bark_key = excluded.bark_key, subscriptions = excluded.subscriptions`);
+        ON CONFLICT (user_id, id) DO UPDATE SET bark_key = excluded.bark_key, subscriptions = excluded.subscriptions`);
       // Events already queued for a previous device should not go to a new one.
-      await tx.execute(sql`DELETE FROM notification_deliveries WHERE user_id = ${auth.userId}`);
+      await tx.execute(sql`DELETE FROM notification_deliveries WHERE user_id = ${auth.userId} AND device_id = 'legacy'`);
       return true;
     }
-    const [row] = await tx.execute(sql`UPDATE notification_settings SET subscriptions = ${array} WHERE user_id = ${auth.userId} RETURNING user_id`);
-    if (row) await tx.execute(sql`DELETE FROM notification_deliveries WHERE user_id = ${auth.userId} AND NOT (kind = ANY(${array}))`);
+    const [row] = await tx.execute(sql`UPDATE notification_settings SET subscriptions = ${array} WHERE user_id = ${auth.userId} AND id = 'legacy' RETURNING user_id`);
+    if (row) await tx.execute(sql`DELETE FROM notification_deliveries WHERE user_id = ${auth.userId} AND device_id = 'legacy' AND NOT (kind = ANY(${array}))`);
     return Boolean(row);
   });
   if (!configured) return NextResponse.json({ error: 'Add your Bark device key first.' }, { status: 400 });
@@ -55,6 +55,6 @@ export async function DELETE(request: NextRequest) {
   const auth = await authenticateUi(request);
   if ('error' in auth) return authErrorResponse(auth);
   if (auth.actor.kind !== 'user') return NextResponse.json({ error: 'Sign in with your PCP account.' }, { status: 403 });
-  await db.execute(sql`DELETE FROM notification_settings WHERE user_id = ${auth.userId}`);
+  await db.execute(sql`DELETE FROM notification_settings WHERE user_id = ${auth.userId} AND id = 'legacy'`);
   return settings(false, []);
 }

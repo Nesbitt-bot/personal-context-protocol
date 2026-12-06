@@ -68,10 +68,10 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'notification-history',
-    label: 'Bark notification history',
-    migration: '032_notification_history',
-    routes: ['/api/v1/notifications/test', '/api/v1/notifications/history'],
-    description: 'Test results and delivery attempts for the signed-in user.',
+    label: 'Bark devices and notification history',
+    migration: '033_notification_devices',
+    routes: ['/api/v1/notifications/devices', '/api/v1/notifications/history'],
+    description: 'Per-device subscriptions and test results with event-grouped delivery history.',
   },
 ]
 

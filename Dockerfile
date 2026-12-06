@@ -34,7 +34,7 @@ LABEL org.opencontainers.image.title="personal-context-protocol" \
 
 COPY package.json package-lock.json VERSION ./
 COPY scripts/project-version.js scripts/runtime-check.js scripts/deploy-init.js scripts/notification-worker.js ./scripts/
-COPY drizzle/030_notifications.sql drizzle/032_notification_history.sql ./drizzle/
+COPY drizzle/030_notifications.sql drizzle/032_notification_history.sql drizzle/033_notification_devices.sql ./drizzle/
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY deploy/jenkins/verify_runtime.js ./deploy/jenkins/verify_runtime.js
