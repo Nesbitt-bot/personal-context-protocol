@@ -4,7 +4,7 @@
  * Covers, at desktop (1280x800) and phone (390x844) widths in light and dark
  * themes:
  *   - the top navigation for signed-in admins and members (Sessions and
- *     Projects entries, admin-only Tokens, a working phone menu);
+ *     Projects and Connections entries, a working phone menu);
  *   - every modal dialog (token manager, per-session tokens, token display):
  *     fully inside the viewport, labelled role="dialog", focus moves in and
  *     stays trapped, every control is hit-testable, Esc and the close button
@@ -139,12 +139,14 @@ async function adminRun(browser, viewportName, theme) {
   record(`${prefix} nav: Projects entry`, Boolean(await navEntry(page, 'Projects')));
   await closeMenu(page);
 
-  // Global token manager from the top nav.
-  const tokens = await navEntry(page, 'Tokens', 'button');
-  record(`${prefix} nav: Tokens entry (admin)`, Boolean(tokens));
+  // Integration credentials remain separate under Connections / Advanced.
+  const tokens = await navEntry(page, 'Connections');
+  record(`${prefix} nav: Connections entry (admin)`, Boolean(tokens));
   if (tokens) {
-    const opener = viewportName === 'phone' ? page.getByRole('navigation').getByRole('button', { name: /menu/i }).first() : tokens;
     await tokens.click();
+    await page.locator('#installed-plugins summary').click();
+    const opener = page.getByRole('button', {name:'Manage integration credentials'});
+    await opener.click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}/admin-token-manager-${viewportName}-${theme}.png` });
     const found = await findDialog(page, 'Token manager');
@@ -152,6 +154,7 @@ async function adminRun(browser, viewportName, theme) {
       const name = found.panel.getByPlaceholder(/Token name/);
       const typed = await name.fill('ui-check', { timeout: 2000 }).then(() => name.inputValue()).catch(() => '');
       record(`${prefix} token manager: name input accepts text`, typed === 'ui-check');
+      await found.panel.locator('select').first().selectOption('global');
       const box = found.panel.getByRole('checkbox').first();
       const before = await box.isChecked().catch(() => null);
       await box.click({ timeout: 2000 }).catch(() => undefined);
@@ -159,7 +162,7 @@ async function adminRun(browser, viewportName, theme) {
       await name.focus().catch(() => undefined);
     }
     await checkDialog(page, 'token manager', 'Token manager', opener, prefix);
-    const reopen = await navEntry(page, 'Tokens', 'button');
+    const reopen = page.getByRole('button', {name:'Manage integration credentials'});
     if (reopen) await closeWithButton(page, 'token manager', 'Token manager', () => reopen.click(), prefix);
   }
 
@@ -220,7 +223,7 @@ async function memberRun(browser, viewportName, theme) {
   await page.waitForTimeout(500);
   record(`${prefix} nav: Sessions entry`, Boolean(await navEntry(page, 'Sessions')));
   await closeMenu(page);
-  record(`${prefix} nav: no Tokens entry (member)`, !(await navEntry(page, 'Tokens', 'button')));
+  record(`${prefix} nav: Connections entry (member)`, Boolean(await navEntry(page, 'Connections')));
   await closeMenu(page);
   await page.getByRole('button', { name: /^Account:/ }).click();
   record(`${prefix} account options`, (await page.locator('#account-options').innerText()).trim().split(/\s+/).join(',') === 'Profile,Settings,Logout');

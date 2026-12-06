@@ -1,7 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import postgres from 'postgres';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 const base = process.env.PCP_TEST_DATABASE_URL || '';
 const enabled = Boolean(base) && /test/i.test(new URL(base || 'postgres://x/none').pathname);
@@ -23,6 +23,8 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
   let bindStatus: typeof import('../src/app/api/v1/plugin/bind/status/route');
   let bindApprove: typeof import('../src/app/api/v1/plugin/bind/approve/route');
   let bindPoll: typeof import('../src/app/api/v1/plugin/bind/poll/route');
+  let deviceAuthorization: typeof import('../src/app/oauth/device_authorization/route');
+  let oauthToken: typeof import('../src/app/oauth/token/route');
   let token: string, instanceId: string;
   function req(body?: unknown, auth?: string | typeof browser, method = 'POST') {
     const headers: Record<string,string> = {'content-type':'application/json'};
@@ -30,7 +32,20 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     else if (auth) { headers.cookie = `__Host-pcp_session=${auth.sessionValue}`; headers['x-pcp-csrf']=auth.csrfValue; }
     return new NextRequest('https://pcp.test/api/v1/plugin', {method,headers,...(body === undefined ? {} : {body:JSON.stringify(body)})});
   }
+  function form(fields: Record<string,string>) {
+    return new NextRequest('https://pcp.test/oauth/token', {method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(fields).toString()});
+  }
+  async function pair(device: string) {
+    const secret = 'pcpi_' + randomBytes(32).toString('hex');
+    const response = await bindRequest.POST(req({device_id:device,label:device,plugin_version:'0.4.4',platform:'linux',capabilities:[],credential_hash:createHash('sha256').update(secret).digest('hex')}));
+    expect(response.status).toBe(201);
+    const pending = await response.json();
+    const approved = await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},browser));
+    expect(approved.status).toBe(200);
+    return {id:(await approved.json()).instance_id,token:secret};
+  }
   beforeAll(async()=>{
+    process.env.PCP_INSTANCE_SECRET='plugin-test-instance-secret-0123456789abcdef';
     const admin=postgres(base,{max:1,onnotice:()=>{}});
     const name=url!.pathname.slice(1).replace(/"/g,'');
     await admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
@@ -43,14 +58,15 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     browser=await createWebSession('usr_plugin');other=await createWebSession('usr_other');
     instances=await import('../src/app/api/v1/plugin-instances/route');checkin=await import('../src/app/api/v1/plugin/check-in/route');sync=await import('../src/app/api/v1/plugin/sync/route');handoff=await import('../src/app/api/v1/plugin/handoff/route');
     bindRequest=await import('../src/app/api/v1/plugin/bind/request/route');bindStatus=await import('../src/app/api/v1/plugin/bind/status/route');bindApprove=await import('../src/app/api/v1/plugin/bind/approve/route');bindPoll=await import('../src/app/api/v1/plugin/bind/poll/route');
+    deviceAuthorization=await import('../src/app/oauth/device_authorization/route');oauthToken=await import('../src/app/oauth/token/route');
   },30000);
   afterAll(async()=>{await raw?.end();});
   it('enrollment requires browser and CSRF; credential is hashed and owner isolated',async()=>{
     const body={label:'Fixture',device_id:'fixture',config};
     expect((await instances.POST(req(body))).status).toBe(401);
     expect((await instances.POST(req(body,{...browser,csrfValue:'wrong'}))).status).toBe(403);
-    const response=await instances.POST(req(body,browser));expect(response.status).toBe(201);
-    const data=await response.json();token=data.token;instanceId=data.id;
+    expect((await instances.POST(req(body,browser))).status).toBe(400);
+    const data=await pair('fixture');token=data.token;instanceId=data.id;
     const [row]=await raw`SELECT token_hash, desired_config FROM plugin_instances WHERE id=${instanceId}`;expect(row.token_hash).not.toContain(token);expect(row.token_hash).toHaveLength(64);expect(row.desired_config).toEqual(unknownConfig);
     const list=await (await instances.GET(req(undefined,other,'GET'))).json();expect(list.instances).toHaveLength(0);
     expect((await instances.PATCH(req({id:instanceId,revision:1,config},other,'PATCH'))).status).toBe(409);
@@ -69,7 +85,7 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config:legacyConfig},browser))).status).toBe(200);
     expect((await raw`SELECT desired_config FROM plugin_instances WHERE device_id='bind-device'`)[0].desired_config).toEqual(unknownConfig);
     const first=await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}));expect(first.status).toBe(200);const delivered=await first.json();expect(delivered.token).toBeUndefined();
-    expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}))).status).toBe(200);
+    expect((await bindPoll.POST(req({bind_id:pending.bind_id,poll_code:pending.poll_code}))).status).toBe(409);
     expect((await bindApprove.POST(req({bind_id:pending.bind_id,bind_code:pending.bind_code,config},other))).status).toBe(409);
     expect((await checkin.POST(req({protocol:1,plugin_version:'0.4.0',agent_version:'fixture',platform:'linux',capabilities:[],applied_revision:0,config_state:'pending',effective_model:null,diagnostics:[]},'pcpi_'+'c'.repeat(64)))).status).toBe(200);
   });
@@ -96,6 +112,9 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     const body={native_id:native,fingerprint,messages:[{external_id:'turn-one',role:'user',content:'hello',provider:'codex'}]};
     const [first,second]=await Promise.all([sync.POST(req(body,token)),sync.POST(req(body,token))]);expect(first.status).toBe(200);expect(second.status).toBe(200);
     const key=`fixture:codex:${native}`;
+    const [owned]=await raw`SELECT id FROM sessions WHERE external_key=${key}`;
+    const {POST:authorize}=await import('../src/app/api/v1/connections/authorize/route');
+    expect((await authorize(req({instance_id:instanceId,session_id:owned.id,purpose:'resume'},browser))).status).toBe(200);
     expect((await handoff.POST(req({source_key:key},token))).status).toBe(409);
     expect((await sync.POST(req({...body,messages:[],expected_ids:['missing'],expected_hash:'a'.repeat(64)},token))).status).toBe(409);
     const confirmed=await sync.POST(req({...body,messages:[],expected_ids:['turn-one'],expected_hash:createHash('sha256').update(JSON.stringify([['turn-one','user','hello']])).digest('hex')},token));expect(confirmed.status).toBe(200);
@@ -129,8 +148,7 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
   it('lists instances by last activity, with never-seen devices last and stable ties',async()=>{
     const ids:string[]=[];
     for(const device of ['recent','older','unseen','tie']) {
-      const response=await instances.POST(req({label:device,device_id:device,config},browser));
-      expect(response.status).toBe(201);ids.push((await response.json()).id);
+      ids.push((await pair(device)).id);
     }
     await raw`UPDATE plugin_instances SET last_seen_at='2026-12-04T12:00:00Z',created_at='2026-12-01T12:00:00Z' WHERE id=${ids[0]}`;
     await raw`UPDATE plugin_instances SET last_seen_at='2026-12-03T12:00:00Z',created_at='2026-12-02T12:00:00Z' WHERE id=${ids[1]}`;
@@ -140,6 +158,119 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     expect(list.instances.map((row:{id:string})=>row.id).filter((id:string)=>ids.includes(id))).toEqual([ids[3],ids[0],ids[1],ids[2]]);
     const otherList=await (await instances.GET(req(undefined,other,'GET'))).json();
     expect(otherList.instances.some((row:{id:string})=>ids.includes(row.id))).toBe(false);
+  });
+  it('manual purposes enforce owner, resource and operation scope with explicit expiry',async()=>{
+    const {POST:authorize}=await import('../src/app/api/v1/connections/authorize/route');
+    const {GET:transcript}=await import('../src/app/r/[sessionId]/transcript/route');
+    await raw`INSERT INTO sessions(id,title,owner_user_id,class,external_key) VALUES ('ses_scope_a','A','usr_plugin','trusted','scope:a'),('ses_scope_b','B','usr_plugin','trusted','scope:b')`;
+    const mint=async(purpose:string,session='ses_scope_a',expires='24h')=>instances.POST(req({label:'Fallback',device_id:'fallback',config,client_type:'manual',purpose,session_id:session,expires_in:expires},browser));
+    expect((await mint('resume')).status).toBe(400);
+    expect((await instances.POST(req({label:'Missing scope',device_id:'fallback',config,client_type:'manual'},browser))).status).toBe(400);
+    const upload=await (await mint('upload')).json(),resume=await (await mint('resume','ses_scope_a','1h')).json();
+    const body={session_id:'ses_scope_a',fingerprint,messages:[{external_id:'manual-one',role:'user',content:'one'}]};
+    expect((await sync.POST(req(body,upload.token))).status).toBe(200);
+    expect((await sync.POST(req({...body,session_id:'ses_scope_b'},upload.token))).status).toBe(403);
+    expect((await sync.POST(req(body,resume.token))).status).toBe(403);
+    expect((await transcript(req(undefined,resume.token,'GET'),{params:{sessionId:'ses_scope_a'}})).status).toBe(200);
+    expect((await transcript(req(undefined,resume.token,'GET'),{params:{sessionId:'ses_scope_b'}})).status).toBe(403);
+    expect((await transcript(req(undefined,upload.token,'GET'),{params:{sessionId:'ses_scope_a'}})).status).toBe(403);
+    expect((await authorize(req({instance_id:upload.id,session_id:'ses_scope_b',purpose:'resume'},browser))).status).toBe(403);
+    const manager=await import('../src/app/api/v1/manager/sessions/[id]/tokens/route');
+    expect((await manager.POST(req({},upload.token),{params:{id:'ses_scope_a'}})).status).toBe(401);
+    await raw`UPDATE sessions SET owner_user_id='usr_other' WHERE id='ses_scope_a'`;
+    expect((await sync.POST(req(body,upload.token))).status).toBe(403);
+    expect((await transcript(req(undefined,resume.token,'GET'),{params:{sessionId:'ses_scope_a'}})).status).toBe(403);
+    expect((await mint('upload')).status).toBe(403);
+    await raw`UPDATE plugin_instances SET credential_expires_at=now()-interval '1 second' WHERE id=${upload.id}`;
+    expect((await checkin.POST(req({},upload.token))).status).toBe(401);
+  });
+  it('destination authorization preserves canonical identities and disconnect revokes grants',async()=>{
+    const {POST:authorize}=await import('../src/app/api/v1/connections/authorize/route');
+    const source=await pair('source');
+    const destination=await pair('destination');
+    const body={native_id:native,fingerprint,messages:[{external_id:'canonical-one',role:'user',content:'canonical content'}]};
+    const first=await (await sync.POST(req(body,source.token))).json();
+    const verified={...body,messages:[],expected_ids:['canonical-one'],expected_hash:createHash('sha256').update(JSON.stringify([['canonical-one','user','canonical content']])).digest('hex')};
+    expect((await sync.POST(req(verified,source.token))).status).toBe(200);
+    expect((await handoff.POST(req({session_id:first.session_id},destination.token))).status).toBe(404);
+    expect((await authorize(req({instance_id:destination.id,session_id:first.session_id,purpose:'resume'},other))).status).toBe(403);
+    expect((await authorize(req({instance_id:destination.id,session_id:first.session_id,purpose:'resume'},browser))).status).toBe(200);
+    expect((await handoff.POST(req({session_id:first.session_id},destination.token))).status).toBe(200);
+    expect((await authorize(req({instance_id:destination.id,session_id:first.session_id,purpose:'upload',native_id:native},browser))).status).toBe(200);
+    const continued=await sync.POST(req(body,destination.token));expect(continued.status).toBe(200);
+    expect((await continued.json()).session_id).toBe(first.session_id);
+    expect(Number((await raw`SELECT count(*) AS n FROM messages WHERE session_id=${first.session_id}`)[0].n)).toBe(1);
+    expect((await raw`SELECT external_key FROM sessions WHERE id=${first.session_id}`)[0].external_key).toBe(`source:codex:${native}`);
+    const {POST:presence}=await import('../src/app/api/v1/plugin/presence/route');
+    expect((await presence(req({native_id:native,completions:['continued']},destination.token))).status).toBe(200);
+    await raw`UPDATE connection_sessions SET expires_at=now()-interval '1 second' WHERE instance_id IN (${destination.id},${source.id})`;
+    expect((await sync.POST(req(body,source.token))).status).toBe(403);
+    expect((await sync.POST(req(body,destination.token))).status).toBe(403);
+    expect((await handoff.POST(req({session_id:first.session_id},destination.token))).status).toBe(404);
+    expect((await instances.PATCH(req({id:destination.id,revision:1,revoke:true},browser,'PATCH'))).status).toBe(200);
+    expect((await checkin.POST(req({},destination.token))).status).toBe(401);
+  });
+  it('OAuth device flow validates clients, throttles polling, delivers one-use credentials, and handles expiry/revocation',async()=>{
+    expect((await deviceAuthorization.POST(form({client_id:'wrong'}))).status).toBe(400);
+    expect((await deviceAuthorization.POST(form({client_id:'pcp-sync',scope:'resume'}))).status).toBe(400);
+    const started=await deviceAuthorization.POST(form({client_id:'pcp-sync',scope:'upload',label:'OAuth helper'}));
+    expect(started.status).toBe(200);
+    const pending=await started.json();expect(pending.device_code).toMatch(/^[^.]+\.[a-f0-9]{64}$/);expect(pending.interval).toBe(5);
+    const pendingPoll=await oauthToken.POST(form({client_id:'pcp-sync',grant_type:'urn:ietf:params:oauth:grant-type:device_code',device_code:pending.device_code}));
+    expect(pendingPoll.status).toBe(400);expect((await pendingPoll.json()).error).toBe('authorization_pending');
+    const fastPoll=await oauthToken.POST(form({client_id:'pcp-sync',grant_type:'urn:ietf:params:oauth:grant-type:device_code',device_code:pending.device_code}));
+    expect(fastPoll.status).toBe(400);expect((await fastPoll.json()).error).toBe('slow_down');
+    const bindId=String(pending.device_code).split('.')[0];
+    await raw`UPDATE plugin_bind_requests SET next_poll_at=null WHERE id=${bindId}`;
+    expect((await bindApprove.POST(req({bind_id:bindId,bind_code:pending.user_code,config},browser))).status).toBe(200);
+    await raw`UPDATE plugin_bind_requests SET next_poll_at=null WHERE id=${bindId}`;
+    const delivered=await oauthToken.POST(form({client_id:'pcp-sync',grant_type:'urn:ietf:params:oauth:grant-type:device_code',device_code:pending.device_code}));
+    expect(delivered.status).toBe(200);const credential=await delivered.json();expect(credential.access_token).toMatch(/^pcpi_[a-f0-9]{64}$/);expect(credential.scope).toBe('upload');
+    const [oauthInstance]=await raw`SELECT instance_id FROM plugin_bind_requests WHERE id=${bindId}`;
+    await raw`UPDATE plugin_instances SET revoked=true WHERE id=${oauthInstance.instance_id}`;
+    expect((await checkin.POST(req({},credential.access_token))).status).toBe(401);
+    expect((await oauthToken.POST(form({client_id:'pcp-sync',grant_type:'urn:ietf:params:oauth:grant-type:device_code',device_code:pending.device_code}))).status).toBe(400);
+    const expired=await deviceAuthorization.POST(form({client_id:'pcp-sync'}));const expiredBody=await expired.json();
+    await raw`UPDATE plugin_bind_requests SET expires_at=now()-interval '1 second' WHERE id=${String(expiredBody.device_code).split('.')[0]}`;
+    expect((await oauthToken.POST(form({client_id:'pcp-sync',grant_type:'urn:ietf:params:oauth:grant-type:device_code',device_code:expiredBody.device_code}))).status).toBe(400);
+    expect((await oauthToken.POST(form({client_id:'pcp-sync',grant_type:'urn:ietf:params:oauth:grant-type:device_code',device_code:'bad'}))).status).toBe(400);
+  });
+  it('OAuth claims are atomic and reject wrong clients, secrets, expired and disconnected instances', async()=>{
+    const exchange = (device_code:string, client_id='pcp-sync') => oauthToken.POST(form({client_id,grant_type:'urn:ietf:params:oauth:grant-type:device_code',device_code}));
+    async function approved() {
+      const pending=await (await deviceAuthorization.POST(form({client_id:'pcp-sync'}))).json();
+      const id=pending.device_code.split('.')[0];
+      const response=await bindApprove.POST(req({bind_id:id,bind_code:pending.user_code,config},browser));
+      expect(response.status).toBe(200);
+      return {...pending,id,instance:(await response.json()).instance_id};
+    }
+    const pending=await approved();
+    expect((await (await exchange(pending.device_code,'other-client')).json()).error).toBe('invalid_client');
+    expect((await (await exchange(pending.id+'.'+'0'.repeat(64))).json()).error).toBe('invalid_grant');
+    expect((await bindPoll.POST(req({bind_id:pending.id,poll_code:pending.device_code.split('.')[1]}))).status).toBe(410);
+    const results=await Promise.all([exchange(pending.device_code),exchange(pending.device_code)]);
+    expect(results.map(r=>r.status).sort()).toEqual([200,400]);
+    expect((await raw`SELECT pending_credential FROM plugin_bind_requests WHERE id=${pending.id}`)[0].pending_credential).toBeNull();
+    for (const condition of ['revoked','expired']) {
+      const device=await approved();
+      if(condition==='revoked')await raw`UPDATE plugin_instances SET revoked=true WHERE id=${device.instance}`;
+      else await raw`UPDATE plugin_instances SET credential_expires_at=now()-interval '1 second' WHERE id=${device.instance}`;
+      expect((await (await exchange(device.device_code)).json()).error).toBe('access_denied');
+    }
+    const expired=await approved();
+    await raw`UPDATE plugin_bind_requests SET expires_at=now()-interval '1 second' WHERE id=${expired.id}`;
+    expect((await (await exchange(expired.device_code)).json()).error).toBe('expired_token');
+  });
+  it('rotation rejects old secrets and cannot revive revoked, expired or manual credentials',async()=>{
+    const {POST:rotate}=await import('../src/app/api/v1/plugin/rotate/route');
+    const old='pcpi_'+'c'.repeat(64),next='pcpi_'+'f'.repeat(64),hash=createHash('sha256').update(next).digest('hex');
+    const changed=await rotate(req({credential_hash:hash},old));expect(changed.status).toBe(200);
+    expect((await checkin.POST(req({},old))).status).toBe(401);
+    expect((await checkin.POST(req({},next))).status).toBe(400);
+    const manual=await (await instances.POST(req({label:'Manual',device_id:'manual',config,purpose:'upload',session_id:'ses_scope_b',expires_in:'1h'},browser))).json();
+    expect((await rotate(req({credential_hash:'a'.repeat(64)},manual.token))).status).toBe(403);
+    await raw`UPDATE plugin_instances SET revoked=true WHERE token_hash=${hash}`;
+    expect((await rotate(req({credential_hash:'a'.repeat(64)},next))).status).toBe(401);
   });
   it('revoked credentials cannot check in or sync',async()=>{
     expect((await instances.PATCH(req({id:instanceId,revision:2,revoke:true},browser,'PATCH'))).status).toBe(200);

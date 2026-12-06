@@ -100,10 +100,10 @@ describe.skipIf(!enabled)('Bark notifications (PostgreSQL)', () => {
   it('accepts only bound sessions, reports local status and deduplicates loss and completion', async () => {
     const native = randomUUID(), run = randomUUID();
     const config = { schema_version: 1, sync_enabled: true, poll_seconds: 30 };
-    const registered = await enroll.POST(request('POST', owner, { label: 'Test device', device_id: 'device', config }));
+    await raw`INSERT INTO sessions (id, title, owner_user_id, external_key) VALUES ('session', 'Local session', 'owner', ${`device:codex:${native}`})`;
+    const registered = await enroll.POST(request('POST', owner, { label: 'Test device', device_id: 'device', config, purpose:'upload', session_id:'session', expires_in:'24h' }));
     expect(registered.status).toBe(201);
     const { token } = await registered.json();
-    await raw`INSERT INTO sessions (id, title, owner_user_id, external_key) VALUES ('session', 'Local session', 'owner', ${`device:codex:${native}`})`;
     const report = (lease: { run: string; start: boolean; state: string; activity?: string }, completions: string[] = []) =>
       plugin.POST(request('POST', token, { native_id: native, lease, completions, source_fingerprint: 'b'.repeat(64) }));
     expect((await plugin.POST(request('POST', token, { native_id: randomUUID(), completions: ['turn'] }))).status).toBe(404);
