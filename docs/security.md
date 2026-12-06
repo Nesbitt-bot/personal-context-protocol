@@ -178,15 +178,24 @@ with no referrer, and only when supplied by a verified identity token.
 
 Instance credentials are separate from browser, session and manager credentials.
 They can pull their own settings, report structured diagnostics, append their
-owner's device-bound sessions and read that owner's verified snapshots. They
+owner's authorized device-bound sessions and read explicitly authorized snapshots. They
 cannot edit desired settings, create topics, issue shell commands or install code.
 Tokens are random 256-bit secrets, hashed remotely and stored privately locally.
 Browser enrollment/revision edits/revocation are owner-scoped and CSRF protected.
 
+Connection credentials carry an explicit purpose. Upload access is limited to the
+owner's device-bound sessions; resume access is transcript-only, one-session, and
+short-lived. Cross-device continuation requires an owner-approved
+`connection_sessions` grant. Credentials expire, installed clients rotate them
+with a compare-and-swap update, and manual credentials cannot extend themselves.
+The standalone OAuth device flow encrypts its pending credential, throttles
+polling, and atomically claims the credential once; revoked or expired instances
+fail authentication before any session lookup.
+
 Device binding uses a ten-minute browser approval link and a separate device poll
 secret. The device generates the instance secret locally and sends only its hash.
 The browser cannot retrieve that secret. Approvals require OIDC, CSRF, a live link,
-and an atomic pending-to-approved transition. A claimed poll can be retried until
-expiry without creating another instance. Link codes stay in the URL fragment,
+and an atomic pending-to-approved transition. A claimed poll is rejected on replay. A client recovers a lost response by
+checking in with the locally persisted secret activated during approval. Link codes stay in the URL fragment,
 then tab storage through sign-in; API submissions use POST bodies. Names are
 self-reported and the page asks users to approve only a connection they initiated.

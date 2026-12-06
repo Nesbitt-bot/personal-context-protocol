@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
   const b = parsed.data;
   const result = await db.transaction(async tx => {
     const [row] = await tx.select().from(pluginBindRequests).where(and(eq(pluginBindRequests.id, b.bind_id), eq(pluginBindRequests.pollHash, bindCodeHash(b.poll_code)))).for('update');
-    if (!row || row.expiresAt.getTime() <= Date.now()) return { state: 'expired' as const };
+    if (!row || row.oauthClientId || row.expiresAt.getTime() <= Date.now()) return { state: 'expired' as const };
+    if (row.claimedAt) return { state: 'claimed' as const };
     if (!row.instanceId || !row.ownerUserId || !row.desiredConfig) return { state: 'pending' as const };
     const [instance] = await tx.select().from(pluginInstances).where(eq(pluginInstances.id, row.instanceId)).limit(1);
     if (!instance || instance.revoked) return { state: 'pending' as const };
@@ -24,5 +25,6 @@ export async function POST(request: NextRequest) {
   });
   if (result.state === 'pending') return NextResponse.json(result, { status: 202, headers: { 'Cache-Control': 'no-store' } });
   if (result.state === 'expired') return pluginError('BIND_EXPIRED', 410);
+  if (result.state === 'claimed') return pluginError('BIND_ALREADY_CLAIMED', 409);
   return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
 }

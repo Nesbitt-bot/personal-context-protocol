@@ -10,6 +10,7 @@ import { BIND_TTL_MS, approvalOrigin, bindCodeHash, newBindCode } from '@/lib/pl
 
 export const dynamic = 'force-dynamic';
 const bodySchema = z.object({
+  client_type: z.enum(['plugin', 'helper']).default('plugin'),
   suggested_config: pluginConfigSchema.optional(),
   credential_hash: z.string().regex(/^[a-f0-9]{64}$/),
   device_id: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/),
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
     const [count] = await tx.select({n:sql<number>`count(*)::int`}).from(pluginBindRequests).where(gt(pluginBindRequests.expiresAt,new Date()));
     if(count.n >= 1000)return false;
     await tx.insert(pluginBindRequests).values({ id, codeHash: bindCodeHash(code), pollHash: bindCodeHash(pollCode), credentialHash: parsed.data.credential_hash,
-      deviceId: parsed.data.device_id, label: parsed.data.label, pluginVersion: parsed.data.plugin_version, platform: parsed.data.platform,
+      clientType: parsed.data.client_type, deviceId: parsed.data.device_id, label: parsed.data.label, pluginVersion: parsed.data.plugin_version, platform: parsed.data.platform,
       capabilities: parsed.data.capabilities, desiredConfig: parsed.data.suggested_config ? normalizePluginConfig(parsed.data.suggested_config) : null, expiresAt: expires });
     return true;
   });

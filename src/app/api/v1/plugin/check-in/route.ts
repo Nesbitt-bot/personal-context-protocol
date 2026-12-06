@@ -16,5 +16,6 @@ export async function POST(request: NextRequest) {
   )).returning();
   if (!row) return pluginError('INSTANCE_CREDENTIAL_REJECTED', 401);
   return NextResponse.json({ instance_id: row.id, device_id: row.deviceId, revision: row.revision,
+    credential_expires_at: row.credentialExpiresAt, client_type: row.clientType, purpose: row.purpose, session_id: row.scopeSessionId,
     config: normalizePluginConfig(pluginConfigSchema.parse(row.desiredConfig)), release: releaseInfo() }, { headers: { 'Cache-Control': 'no-store' } });
 }

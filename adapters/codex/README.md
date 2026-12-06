@@ -25,7 +25,7 @@ push receipt, a registered session is not verified in sync and stays red.
 
 The `pcp-resume` skill loads recorded history from an explicitly selected source key. For exact native continuation over SSH see [the adapter guide](../../docs/adapter-install.md).
 
-## Remote sync settings and verified transcript sync (0.4.3)
+## Remote sync settings and verified transcript sync (0.4.4)
 
 Use the versioned GitHub release and its checksum to install this plugin. Connect
 it by running `node bin/pcp-instance.mjs bind --base https://pcp.example.com`.
@@ -34,4 +34,6 @@ browser and the locally generated credential is activated after approval. The
 manual `enroll` command remains available for headless or offline environments.
 The local watcher pulls sync settings only; model and reasoning remain unknown to PCP, and PCP never operates the host. Existing
 legacy registration remains available until an instance is enrolled. See
-[installation, release and snapshot limitations](../../docs/releases/codex-0.4.3.md).
+[installation, release and snapshot limitations](../../docs/releases/codex-0.4.4.md).
+
+For script-only clients, use `node bin/pcp-sync.mjs login --base https://pcp.example.com`. See [connection purposes and device authorization](../../docs/plugin-protocol.md).

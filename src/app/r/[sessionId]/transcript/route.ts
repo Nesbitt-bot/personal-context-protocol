@@ -1,4 +1,5 @@
 import { NextResponse, NextRequest } from 'next/server';
+import { authenticatePlugin, authorizeConnectionSession, pluginError } from '@/lib/plugin-auth';
 import { verifySessionToken } from '@/lib/middleware';
 import { db } from '@/lib/db';
 import { messages, sessions } from '@/lib/schema';
@@ -21,7 +22,14 @@ export async function GET(
   { params }: { params: { sessionId: string } },
 ) {
   try {
-    const authResult = await verifySessionToken(request, params.sessionId, 'transcript');
+    const isConnection = request.headers.get('authorization')?.startsWith('Bearer pcpi_');
+    if (isConnection) {
+      const instance = await authenticatePlugin(request);
+      const [target] = await db.select().from(sessions).where(eq(sessions.id, params.sessionId)).limit(1);
+      if (!instance) return pluginError('INSTANCE_CREDENTIAL_REJECTED', 401);
+      if (!target || !await authorizeConnectionSession(instance, target, 'resume')) return pluginError('RESUME_SESSION_NOT_AUTHORIZED', 403);
+    }
+    const authResult = isConnection ? { success: true } : await verifySessionToken(request, params.sessionId, 'transcript');
     if ('error' in authResult) {
       const { status, body } = mapAuthFailure(authResult);
       return NextResponse.json(body, { status });

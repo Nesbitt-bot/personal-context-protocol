@@ -557,6 +557,12 @@ export const pluginInstances = pgTable('plugin_instances', {
   deviceId: text('device_id').notNull(),
   label: text('label').notNull(),
   tokenHash: text('token_hash').notNull().unique(),
+  clientType: text('client_type').notNull().default('plugin'),
+  purpose: text('purpose').notNull().default('upload'),
+  scopeSessionId: text('scope_session_id').references(() => sessions.id, { onDelete: 'cascade' }),
+  credentialExpiresAt: timestamp('credential_expires_at', { withTimezone: true }),
+  rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+  lastConfirmedSyncAt: timestamp('last_confirmed_sync_at', { withTimezone: true }),
   desiredConfig: jsonb('desired_config').notNull(),
   revision: integer('revision').notNull().default(1),
   report: jsonb('report').notNull().default({}),
@@ -582,8 +588,24 @@ export const pluginBindRequests = pgTable('plugin_bind_requests', {
   desiredConfig: jsonb('desired_config'),
   pollHash: text('poll_hash').notNull(),
   credentialHash: text('credential_hash').notNull(),
+  oauthClientId: text('oauth_client_id'),
+  pendingCredential: text('pending_credential'),
+  nextPollAt: timestamp('next_poll_at', { withTimezone: true }),
+  pollInterval: integer('poll_interval').notNull().default(5),
+  clientType: text('client_type').notNull().default('plugin'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   approvedAt: timestamp('approved_at', { withTimezone: true }),
   claimedAt: timestamp('claimed_at', { withTimezone: true }),
 }, (t) => ({ expiresIdx: index('plugin_bind_requests_expires_idx').on(t.expiresAt) }));
+
+// Explicit authorization for a destination connection to continue a canonical session.
+export const connectionSessions = pgTable('connection_sessions', {
+  instanceId: text('instance_id').notNull().references(() => pluginInstances.id, { onDelete: 'cascade' }),
+  sessionId: text('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  purpose: text('purpose').notNull(),
+  localKey: text('local_key'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => ({ pk: primaryKey({ columns: [t.instanceId, t.sessionId, t.purpose] }),
+  localKeyIdx: uniqueIndex('connection_sessions_local_key_idx').on(t.instanceId, t.localKey) }));

@@ -642,4 +642,13 @@ without changing instance identity, credentials, or sync settings.
 `plugin_bind_requests` stores ten-minute device approval requests, a hash of the
 approval code, separate polling-code hash, local metadata, selected owner/config,
 and hash of the locally generated instance credential. No plaintext credential
-is stored or returned. Expired requests are removed on subsequent requests.
+is stored or returned. Helper OAuth requests additionally store an encrypted
+pending credential and enforce throttled, one-use token claims. Expired requests
+are removed on subsequent requests.
+
+`connection_sessions` is the owner authorization ledger for a connection and
+session. Each row names an `upload` or `resume` purpose, optional local device
+key, and an expiry bounded by the connection credential. Cross-device resume
+requires an explicit row. Migration 031 adopts unambiguous existing device/session
+pairs; other existing sessions require explicit owner approval. Revoked, expired, archived, group,
+or differently owned sessions fail the connection gate.

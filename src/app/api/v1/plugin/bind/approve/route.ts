@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { db } from '@/lib/db';
 import { events, pluginBindRequests, pluginInstances } from '@/lib/schema';
 import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
-import { pluginError } from '@/lib/plugin-auth';
+import { pluginError, CONNECTION_TTL_MS } from '@/lib/plugin-auth';
 import { normalizePluginConfig, pluginConfigSchema } from '@/lib/plugin-contract';
 import { bindCodeHash, bindCodeValid } from '@/lib/plugin-bind';
 import { createId } from '@/lib/auth';
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     if (!row) return null;
     const instanceId = createId('pin');
     const config = normalizePluginConfig(b.config);
-    await tx.insert(pluginInstances).values({ id: instanceId, ownerUserId: auth.userId, label: row.label, deviceId: row.deviceId, desiredConfig: config, tokenHash: row.credentialHash });
+    await tx.insert(pluginInstances).values({ id: instanceId, ownerUserId: auth.userId, label: row.label, deviceId: row.deviceId, clientType: row.clientType, credentialExpiresAt: new Date(Date.now() + CONNECTION_TTL_MS), desiredConfig: config, tokenHash: row.credentialHash });
     await tx.update(pluginBindRequests).set({ ownerUserId: auth.userId, instanceId, desiredConfig: config, approvedAt: new Date() }).where(eq(pluginBindRequests.id, row.id));
     await tx.insert(events).values({ id: createId('evt'), action: 'plugin.bound', actor: 'human', detailsJson: { instance_id: instanceId, bind_id: row.id, by: auth.userId } });
     return { instanceId, revision: 1 };

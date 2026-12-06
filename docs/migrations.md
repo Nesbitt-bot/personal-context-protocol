@@ -211,6 +211,18 @@ credentials become `channel`, existing grants `service`; nothing else changes.
 Rollback to v0.2.2 is safe (the old code ignores the new columns and table;
 broker grants are never matched by its lookup).
 
+### 031_connections (server 0.4.18 / plugin 0.4.4)
+
+Purpose-bound local connection authorization is additive and data-preserving:
+`plugin_instances` gains client purpose, optional one-session scope, credential
+expiry and rotation timestamps; `plugin_bind_requests` gains helper/OAuth
+metadata, encrypted pending credentials and poll throttling; and
+`connection_sessions` records owner-approved upload/resume access for a specific
+session. Existing active instances receive a 30-day credential expiry and only
+unambiguous device/session pairs are adopted. Both bootstrap paths apply the
+migration idempotently. The OAuth device flow never stores a plaintext pending
+credential and claims it once.
+
 ## Checking migration status
 
 ```bash

@@ -8,6 +8,7 @@ import { VERSION, CAPABILITIES, observations, call, json, diagnostic, locked } f
 import { applyConfig } from './config.mjs';
 import { syncTranscript } from './transcript.mjs';
 import { refreshAllActivity } from './bound-presence.mjs';
+import { checkInWithRotation } from './rotation.mjs';
 const exec = promisify(execFile);
 
 export async function cycle(cfg, request = fetch) {
@@ -17,7 +18,7 @@ export async function cycle(cfg, request = fetch) {
     let report = { protocol: 1, plugin_version: VERSION, agent_version: agentVersion, platform: process.platform,
       capabilities: CAPABILITIES, applied_revision: settings?.revision || 0, config_state: 'pending',
       effective_model: null, ...await observations(cfg) };
-    const desired = await call(cfg, 'check-in', report, request);
+    const desired = await checkInWithRotation(cfg, report, request);
     if (!desired.instance_id || !/^[a-zA-Z0-9._-]{1,80}$/.test(desired.device_id || '')) throw Error('INVALID_INSTANCE_IDENTITY');
     cfg.instanceId = desired.instance_id; cfg.deviceId = desired.device_id;
     try { await applyConfig(cfg, desired); settings = desired; }

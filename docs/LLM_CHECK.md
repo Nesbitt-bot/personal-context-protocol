@@ -660,3 +660,21 @@ Append what this round actually did below:
   overflow. No migration or plugin release is required for this server UI change.
 - README and protocol/user docs updated; no deployment ports or credentials
   changed. Historical release notes and the separate Access control task retained.
+
+## 2026-12-06 — Connection purposes and standalone sync (0.4.18 / Codex 0.4.4)
+
+- Unified Connections UI; manual bearer creation requires explicit purpose,
+  one-session scope, name, and expiry. General integrations remain separate.
+- Added shared owner/resource gates, explicit destination authorization,
+  expiring credentials, recoverable rotation, single-use pairing, and OAuth
+  device authorization for the standalone helper. Native state remains local.
+- Removed an unsafe legacy device-key fallback: an expired connection grant
+  must never regain access merely because its device key matches. Migration
+  031 adopts only unambiguous existing pairs; remaining sessions need approval.
+- Local production build and typecheck passed; 478 PostgreSQL-backed tests and
+  16 Codex adapter tests passed. Browser flow verified pairing, code entry,
+  repeated upload, selected resume, manual scopes, disconnect, mobile/desktop.
+- Standalone lint could not run because this checkout has no ESLint config and
+  `next lint` prompts for setup. No lint configuration was added in this round.
+- Notification work from the concurrent session was preserved. Deployment and
+  plugin publication require exact remote SHA and health verification below.

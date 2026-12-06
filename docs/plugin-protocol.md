@@ -1,10 +1,10 @@
-# Installed plugins (protocol 1)
+# Connections (protocol 1)
 
 
 `GET /api/v1/plugin-instances` lists only the signed-in user's instances and the
 recommended Codex release. Instances are ordered by last check-in (newest first),
-with never-seen instances last and creation time/ID breaking ties. `POST /api/v1/plugin-instances` enrolls `{label,
-device_id,config}` and returns a one-time `pcpi_` credential. `PATCH
+with never-seen instances last and creation time/ID breaking ties. `POST /api/v1/plugin-instances` creates a manual credential with required `{label, device_id, config, purpose,
+session_id, expires_in}` and returns a one-time `pcpi_` credential. `PATCH
 /api/v1/plugin-instances` accepts `{id,revision,config}` or `{id,revision,revoke:true}`;
 revision conflicts return 409. These browser endpoints require OIDC; mutations
 require CSRF. Instance and break-glass credentials cannot administer settings.
@@ -15,7 +15,7 @@ legacy supplied values are normalized to null. Model and reasoning are unknown i
 the MVP and remain local to the Codex profile or session; PCP never overwrites
 those local values. Provider credentials are never stored here.
 
-`POST /api/v1/plugin/check-in` authenticates a nonrevoked instance credential and
+`POST /api/v1/plugin/check-in` authenticates a nonrevoked, unexpired, account-authorized connection credential and
 stores protocol/version/platform/capabilities, applied revision, config state,
 an unknown effective model, unresolved sync count, and up to 50 structured diagnostic
 codes. Returns desired config/revision, bound device ID and recommended release.
@@ -30,7 +30,7 @@ stored transcript. Missing IDs return 409 and mark the receipt failed. Disabled
 sync returns 409. New sessions and their owner/task are created atomically.
 
 `POST /api/v1/plugin/handoff` accepts `{source_key}` and returns a verified recorded
-transcript snapshot for the same owner. Incomplete or modified snapshots return
+transcript snapshot for an explicitly authorized session owned by the same user. Incomplete or modified snapshots return
 409; inaccessible sessions return 404. Offline source changes and native provider
 state are explicitly excluded. No remote compute, shell, installer, or host file
 access is provided. See [Codex release](releases/codex-0.4.0.md).
@@ -46,7 +46,8 @@ settings. The local process polls `POST /api/v1/plugin/bind/poll`; PCP returns
 approval for the locally generated credential and marks the request claimed.
 The local secret never leaves the device; PCP stores its SHA-256 hash. Approval
 and polling use separate secrets; the browser URL cannot poll or authenticate.
-Repeated polls recover lost responses until the ten-minute request expires.
+Pairing polls are single-use. After a lost poll response, the client checks in
+with its locally saved credential; replaying the pairing code returns 409.
 
 The release installer starts the binding assistant automatically when it has
 `PCP_URL`, `PCP_BASE_URL`, or the existing local PCP origin. Set
@@ -67,3 +68,49 @@ See [adapter installation and resume](adapter-install.md).
 
 Codex plugins older than 0.4.3 must be updated locally to accept unknown model
 settings. They reject the null settings instead of applying an assumed model.
+
+## Purpose, lifecycle, and continuation
+
+Manual creation requires a name, purpose (`upload` or `resume`), session ID, and
+expiry (`1h` or `24h`). Resume requires `1h`. Omitting fields is rejected even
+when `client_type` is omitted. Manual credentials cannot rotate themselves.
+Installed plugin/helper credentials expire after 30 days and rotate within seven
+days of expiry via `POST /api/v1/plugin/rotate` with `{credential_hash}`. Clients
+persist the new secret privately before rotation and recover a lost response by
+checking in with it. The old secret stops authenticating immediately.
+
+`POST /api/v1/connections/authorize` requires an OIDC owner and CSRF, with
+`{instance_id, session_id, purpose, native_id?}`. Resume grants last one hour;
+upload continuations require the destination native UUID and last 24 hours.
+Authorization is also bounded by credential expiry. Destination uploads retain
+the existing canonical session key and message IDs. Reauthorize after a grant
+expires. Disconnect revokes the connection and all its session grants.
+
+New uploads register sessions and grants atomically. Existing sessions without a
+grant fail closed. Migration 031 adopts only unambiguous device/owner pairs and
+gives existing credentials a 30-day upgrade window. Upgrade to plugin 0.4.4 for
+rotation, then authorize any existing sessions that were not adopted. Legacy
+manager integrations remain separate; revoke their credentials only after their
+replacement connection has verified the same transcript.
+
+## Standalone device authorization
+
+The helper's login uses form-encoded `POST /oauth/device_authorization` with
+`client_id=pcp-sync` and `scope=upload`, then `POST /oauth/token` with the same
+client ID, `grant_type=urn:ietf:params:oauth:grant-type:device_code`, and the
+returned device code. Open the verification URI and enter the user code, or use
+the complete URI. Approval uses the same signed-in browser page as plugins.
+Poll no faster than `interval`; increase it by five seconds on `slow_down`.
+`authorization_pending` means wait; `expired_token`, `access_denied`, or a spent
+`invalid_grant` requires a new login. Successful exchange returns the bearer
+credential exactly once. If the successful response is lost, repeat login for a
+new connection and disconnect the unused connection in Settings.
+
+Use `node adapters/codex/bin/pcp-sync.mjs login --base https://pcp.example.com`,
+then `upload --file transcript.json --native-id UUID` or
+`resume --session SESSION_ID --output new-context.md`. The input is a prepared
+array of `{external_id, role, content}` messages; redact it before upload. The
+helper does not read native editor archives. It saves a receipt only after the
+server confirms all IDs/content and the source file remains unchanged. Rerunning
+an interrupted upload replays the same IDs without duplicates. For a raw manual
+credential, store `{baseUrl, token}` in a mode-600 JSON file and pass `--config`.

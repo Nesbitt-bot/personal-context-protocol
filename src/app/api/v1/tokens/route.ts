@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
     const tokenId = createId('stk');
     const now = new Date();
     const expiresAt = resolveExpiresAt(expiresIn, now);
-    const normalizedPermissions = normalizePermissions(permissions, scope);
+    const normalizedPermissions = normalizePermissions({ create_folders:false,delete_folders:false,create_sessions:false,delete_sessions:false,mint_tokens:false,rename_sessions:false,read_all:false,manage_projects:false,...permissions }, scope);
 
     await db.insert(scopedTokens).values({
       id: tokenId,
