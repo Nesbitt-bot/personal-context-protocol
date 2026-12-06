@@ -34,12 +34,21 @@ sync.
 
 ### Bark notifications
 
-`GET /api/v1/notifications` returns `{ configured, subscriptions }` for the
-signed-in user. `PUT /api/v1/notifications` replaces `subscriptions` and can
-set or replace `device_key`. Omit the key to keep the saved device. `DELETE
-/api/v1/notifications` removes the device and clears its pending notifications.
-The key is write-only and encrypted at rest. Settings require a PCP account
-and the normal UI CSRF protection for writes.
+Bark settings require a PCP account and UI CSRF protection for writes. Device
+keys are write-only and encrypted at rest. Devices have independent nicknames
+and event subscriptions. An existing saved key appears as **Bark device**.
+
+- `GET /api/v1/notifications/devices` lists `{ devices }` for the signed-in user.
+- `POST /api/v1/notifications/devices` creates a device with `nickname`,
+  `device_key`, and `subscriptions`. `PUT /api/v1/notifications/devices/:id`
+  edits those fields. Omit `device_key` to keep the saved key.
+- `DELETE /api/v1/notifications/devices/:id` removes that device and clears its
+  pending deliveries. Existing history remains accessible.
+- `POST /api/v1/notifications/devices/:id/test` sends a rate-limited test to the
+  saved key and records the outcome. Success means Bark accepted the push.
+
+The original `/api/v1/notifications` settings and `/api/v1/notifications/test`
+endpoints continue to operate on the legacy device slot.
 
 - `session.connection_lost` fires when the last active reporter lease expires.
 - `session.completed` fires when a local client reports a completed turn.
@@ -48,15 +57,14 @@ and the normal UI CSRF protection for writes.
 - `task.updated` covers deadlines, importance, stage, descriptions, expected
   turns, and projects. One update groups the names of the changed fields.
 
-`POST /api/v1/notifications/test` sends a rate-limited test to the saved device
-and records its result. A successful response indicates Bark accepted the push.
-
-`GET /api/v1/notifications/history` returns the signed-in user's delivery
-attempts in `{ history, next_cursor }`, newest first. Use `limit` (1–50,
-default 20) and pass `next_cursor` as `before` to read the next page. A null
-cursor means there are no older results. Attempts include a timestamp,
-notification text, attempt number, and `sent`, `retrying`, `failed`, or
-`skipped` status. Removing the saved device keeps the history available.
+`GET /api/v1/notifications/history` returns `{ history, next_cursor }`. Pass
+`group_by=event` for one record per event with its device attempts nested inside.
+Pass `device_id` to filter to one device. Use `limit` (1–50, default 20) and
+pass the `next_cursor` value as `before` with the same filters to read older
+results. A null cursor means there are no older results. Each attempt includes
+a timestamp, device nickname, attempt number, and `sent`, `retrying`, `failed`,
+or `skipped` status. History from before event grouping remains visible as
+individual records.
 
 `POST /api/v1/notifications/dispatch` is for the PCP notification worker and
 requires its derived service credential. It records expired leases, claims
