@@ -19,7 +19,8 @@ CI_IMAGE="pcp-ci:$TAG"
 # The build context excludes private env files. Runtime secrets never enter builds.
 timeout 30m docker buildx build --builder pcp-jenkins --load --progress=plain \
   --target builder --build-arg APP_VERSION="$VERSION" --build-arg GIT_COMMIT="${GIT_COMMIT:-}" -t "$CI_IMAGE" .
-timeout 5m docker run --rm --memory=1g --cpus=2 "$CI_IMAGE" npm run typecheck
+timeout 5m docker run --rm --memory=2g --cpus=2 \
+  -e NODE_OPTIONS=--max-old-space-size=1280 "$CI_IMAGE" npm run typecheck
 mkdir -p reports
 timeout 10m docker run --rm --memory=2g --cpus=2 \
   -v "$PWD/reports:/reports" "$CI_IMAGE" npm run test:run -- \
