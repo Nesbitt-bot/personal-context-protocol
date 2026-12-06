@@ -41,16 +41,6 @@ const EXPIRATIONS = ['1h', '24h', '7d', '30d', 'never'] as const;
 function defaultPermissions(scope: Scope): Record<string, boolean> {
   const base: Record<string, boolean> = {};
   for (const [key] of PERMISSION_LABELS) base[key] = false;
-  if (scope === 'global') {
-    for (const key of Object.keys(base)) base[key] = true;
-  } else if (scope === 'folder') {
-    base.create_sessions = true;
-    base.delete_sessions = true;
-    base.mint_tokens = true;
-    base.rename_sessions = true;
-    base.read_all = true;
-  }
-  if (scope !== 'global') base.manage_projects = false;
   return base;
 }
 
@@ -76,7 +66,7 @@ export function ScopedTokenManager({ onClose, allowGlobal }: { allowGlobal: bool
 
   // create form state
   const [name, setName] = useState('');
-  const [scope, setScope] = useState<Scope>(allowGlobal ? 'global' : 'session');
+  const [scope, setScope] = useState<Scope>('session');
   const [folderId, setFolderId] = useState('');
   const [sessionId, setSessionId] = useState('');
   const [perms, setPerms] = useState<Record<string, boolean>>(defaultPermissions(allowGlobal ? 'global' : 'session'));
@@ -147,7 +137,7 @@ export function ScopedTokenManager({ onClose, allowGlobal }: { allowGlobal: bool
     setError('');
     setGenerated('');
     try {
-      const body: Record<string, unknown> = { name: name.trim() || `token-${Date.now()}`, scope, permissions: perms, expires_in: expiresIn };
+      const body: Record<string, unknown> = { name: name.trim(), scope, permissions: perms, expires_in: expiresIn };
       if (scope === 'folder') body.folder_id = folderId;
       if (scope === 'session') body.session_id = sessionId;
       const res = await fetch('/api/v1/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
@@ -271,7 +261,7 @@ export function ScopedTokenManager({ onClose, allowGlobal }: { allowGlobal: bool
               <select className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" value={expiresIn} onChange={(e) => setExpiresIn(e.target.value)}>
                 {EXPIRATIONS.map((x) => <option key={x} value={x}>{x === 'never' ? 'Never expires' : `Expires ${x}`}</option>)}
               </select>
-              <button type="button" className="inline-flex items-center gap-2 rounded-md bg-slate-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-400 dark:text-slate-950 dark:hover:bg-sky-300" onClick={createToken} disabled={busy || (scope === 'folder' && !folderId) || (scope === 'session' && !sessionId)}>
+              <button type="button" className="inline-flex items-center gap-2 rounded-md bg-slate-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-sky-400 dark:text-slate-950 dark:hover:bg-sky-300" onClick={createToken} disabled={busy || !name.trim() || (scope === 'folder' && !folderId) || (scope === 'session' && !sessionId)}>
                 {busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Create token
               </button>
             </div>
