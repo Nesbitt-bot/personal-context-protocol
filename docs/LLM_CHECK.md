@@ -678,3 +678,18 @@ Append what this round actually did below:
   `next lint` prompts for setup. No lint configuration was added in this round.
 - Notification work from the concurrent session was preserved. Deployment and
   plugin publication require exact remote SHA and health verification below.
+
+## 2026-12-07 — Task context sharing design
+
+- Added a proposed task-context contract, current source assessment, delivery
+  sequence and acceptance checks; linked it from the docs index, guide and TODO.
+- Verified the published documentation home and six relevant existing pages
+  return HTTP 200. Built an isolated export of committed source plus this docs
+  change using Sphinx with `-W --keep-going`; build passed.
+- Documentation only: application tests, typecheck, application build, schema
+  checks and release-version bump are not applicable. No runtime feature,
+  credential, port or database change is included.
+- Preserved pre-existing task-version and session-launch work. Checked scoped
+  diff whitespace, file sizes and staged paths; no secrets or source edits in
+  this documentation change. Use the test-only commit trailer for Jenkins;
+  GitHub Pages publishes through its existing docs workflow.

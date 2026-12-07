@@ -2,6 +2,17 @@
 
 Owner-visible future work for Personal Context Protocol. Keep this list focused on versioned product work, not per-round scratch notes.
 
+## Task context inheritance (proposed)
+
+See [design and implementation assessment](task-context.md). Existing task trees
+and session recording do not yet provide automatic parent/sibling context.
+
+- [ ] Add owner-authorized task sharing, versioned briefs and read-only grants.
+- [ ] Resolve ancestor/sibling source manifests with per-session access checks.
+- [ ] Deliver briefs automatically in one adapter and expose scoped history tools.
+- [ ] Verify goal refresh, write rejection, scope changes and partial-sync behavior.
+- [ ] Add task-detail controls and then extend the contract to other adapters.
+
 ## Sprint board (shipped)
 
 The Asana-like task list on `/projects` is implemented (migrations 017–019):

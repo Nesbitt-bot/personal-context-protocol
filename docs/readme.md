@@ -19,6 +19,10 @@ Global sync tokens need **Manage projects** for project/task registration.
 Version 0.4.4 fixes the token form permission being discarded by API validation;
 create a replacement token after upgrading.
 
+The proposed [task context sharing design](task-context.md) describes automatic
+parent-goal inheritance and read-only sibling history, the current implementation
+gap, and the next server/adapter milestone. This behavior is not implemented yet.
+
 ---
 
 ## Quick Deploy
