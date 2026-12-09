@@ -37,3 +37,11 @@ legacy registration remains available until an instance is enrolled. See
 [installation, release and snapshot limitations](../../docs/releases/codex-0.4.4.md).
 
 For script-only clients, use `node bin/pcp-sync.mjs login --base https://pcp.example.com`. See [connection purposes and device authorization](../../docs/plugin-protocol.md).
+
+## Session lifecycle and task context (0.4.5)
+
+The bound plugin now acquires a writer lease before sync, generates session/task
+names from redacted prompts, preserves human edits, and verifies final sync before
+release. Owner-enabled task context arrives through startup/prompt hooks; the
+injected `bin/pcp-context.mjs` commands read parent/sibling history using separate
+private read credentials. See [lifecycle setup](../../docs/session-lifecycle.md).

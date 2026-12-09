@@ -652,3 +652,17 @@ key, and an expiry bounded by the connection credential. Cross-device resume
 requires an explicit row. Migration 031 adopts unambiguous existing device/session
 pairs; other existing sessions require explicit owner approval. Revoked, expired, archived, group,
 or differently owned sessions fail the connection gate.
+
+## Lifecycle and task context (migrations 035–036)
+
+`session_writer_locks` holds the connection/run lease, acquired/heartbeat/expiry
+timestamps; `session_writer_runs` retains ended/superseded runs. INSERT guards
+on messages and compactions require transaction-local writer identity once a
+session is managed. Generated title/summary markers on sessions and tasks protect
+human edits from automatic naming.
+
+`task_context_policies` stores task owner, selected connection IDs, enable state
+and revision. `task_context_revisions` snapshots title/description and generated
+provenance. `task_context_grants` stores token hash, connection, home session/run,
+policy root, scope hash and expiry. Moves retire existing owner grants; every
+read recomputes source authorization. See [lifecycle](session-lifecycle.md).

@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { load } from '../lib/instance.mjs';
+import { join } from 'node:path';
+import { runLifecycle } from '../lib/lifecycle.mjs';
+import { refreshContext, hookContext } from '../lib/context.mjs';
+import { load, json } from '../lib/instance.mjs';
 import { track } from '../lib/transcript.mjs';
 import { cycle } from '../lib/poll.mjs';
 import { trackActivity, refreshAllActivity } from '../lib/bound-presence.mjs';
@@ -14,7 +17,19 @@ export async function instanceHook(payload) {
   // The poller owns retries and persists after the hook exits; no inbound server.
   const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/pcp-instance.mjs', import.meta.url)), 'watch'], { detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
+  let settings=await json(join(config.stateDir,'settings.json'),null);
+  if(!settings){await cycle(config);settings=await json(join(config.stateDir,'settings.json'),null);}
+  config.instanceId=settings?.instance_id;config.deviceId=settings?.device_id;
+  if(settings?.config?.sync_enabled || payload.hook_event_name==='SessionEnd') {
+    const state=await runLifecycle(config,{...payload,transcript_path:transcriptPath});
+    if(state?.status==='active' && ['SessionStart','UserPromptSubmit'].includes(payload.hook_event_name)) {
+      try {
+        const output=hookContext(payload.hook_event_name,payload.session_id,await refreshContext(config,payload.session_id));
+        if(output)process.stdout.write(JSON.stringify(output)+'\n');
+      }catch { process.stdout.write(JSON.stringify({systemMessage:'PCP shared context is unavailable; do not assume previous inherited goals are current.'})+'\n'); }
+    }
+  }
   await refreshAllActivity(config);
-  if (['SessionStart', 'Stop'].includes(payload.hook_event_name)) await cycle(config);
+  if (payload.hook_event_name==='Stop') await cycle(config);
   return true;
 }

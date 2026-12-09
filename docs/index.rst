@@ -20,6 +20,7 @@
    protocol
    projects
    task-context
+   session-lifecycle
    data-model
    export-format
    logging

@@ -6,7 +6,7 @@ import { setInterval } from 'node:timers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { VERSION, CAPABILITIES, observations, call, json, diagnostic, locked } from './instance.mjs';
 import { applyConfig } from './config.mjs';
-import { syncTranscript } from './transcript.mjs';
+import { runLifecycle, heartbeatLifecycles } from './lifecycle.mjs';
 import { refreshAllActivity } from './bound-presence.mjs';
 import { checkInWithRotation } from './rotation.mjs';
 const exec = promisify(execFile);
@@ -32,10 +32,15 @@ export async function cycle(cfg, request = fetch) {
       if (logs.at(-1)?.code !== 'UPDATE_AVAILABLE') await diagnostic(cfg, 'UPDATE_AVAILABLE');
     }
     if (settings.config.sync_enabled) {
+      const pending = await readdir(join(cfg.stateDir, 'lifecycle')).catch(()=>[]);
+      for(const name of pending.filter(n=>/^[a-f0-9-]{36}\.json$/i.test(n))) {
+        const state=await json(join(cfg.stateDir,'lifecycle',name));
+        if(!state.transcript_path) await runLifecycle(cfg,{session_id:name.slice(0,-5)},request,{poll:true}).catch(()=>{});
+      }
       const names = await readdir(join(cfg.stateDir, 'sessions')).catch(e => { if (e.code === 'ENOENT') return []; throw e; });
       for (const name of names.filter(n => /^[a-f0-9-]{36}\.json$/i.test(n))) {
         const hook = await json(join(cfg.stateDir, 'sessions', name));
-        await syncTranscript(cfg, hook, request).catch(() => {}); // retained session retries next poll
+        await runLifecycle(cfg, hook, request, {poll:true}).catch(() => {}); // retained session retries next poll
       }
     }
     report = { ...report, applied_revision: desired.revision, config_state: 'applied', effective_model: null,
@@ -47,7 +52,7 @@ export async function cycle(cfg, request = fetch) {
 }
 export async function watch(cfg) {
   await locked(join(cfg.stateDir, 'watch.lock'), async () => {
-    const heartbeat = setInterval(() => { void refreshAllActivity(cfg).catch(() => {}); }, 20_000);
+    const heartbeat = setInterval(() => { void Promise.allSettled([refreshAllActivity(cfg),heartbeatLifecycles(cfg)]); }, 20_000);
     heartbeat.unref();
     let interval = 30;
     try {

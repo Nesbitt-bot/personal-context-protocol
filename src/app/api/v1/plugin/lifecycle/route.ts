@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { db } from '@/lib/db';
+import { authenticatePlugin, pluginError } from '@/lib/plugin-auth';
+import { pluginConfigSchema } from '@/lib/plugin-contract';
+import { boundedText } from '@/lib/bounded-body';
+import { resolveLifecycleSession, updateLifecycleMetadata } from '@/lib/session-lifecycle';
+import { acquireInTransaction, heartbeatSessionWriterLock, releaseSessionWriterLock, LifecycleError } from '@/lib/session-writer-lock';
+import { logError } from '@/lib/logging';
+export const dynamic = 'force-dynamic';
+const schema = z.object({native_id:z.string().uuid().optional(),session_id:z.string().min(1).optional(),run_id:z.string().uuid(),
+  action:z.enum(['start','heartbeat','end']),title:z.string().trim().min(1).max(200).optional(),summary:z.string().trim().min(1).max(4000).optional(),
+}).strict();
+export async function POST(request: NextRequest) {
+  const instance = await authenticatePlugin(request);
+  if (!instance) return pluginError('INSTANCE_CREDENTIAL_REJECTED',401);
+  const parsed = schema.safeParse(await boundedText(request,16384).then(JSON.parse).catch(()=>null));
+  if (!parsed.success) return pluginError('INVALID_LIFECYCLE_REQUEST',400);
+  const b=parsed.data, owner=`plugin:${instance.id}`;
+  if (b.action !== 'end' && !pluginConfigSchema.parse(instance.desiredConfig).sync_enabled) return pluginError('SYNC_DISABLED',409);
+  try {
+    return await db.transaction(async tx=>{
+      const session=await resolveLifecycleSession(tx,instance,b,b.action==='start',b.action==='end');
+      if (b.action==='end') {
+        await releaseSessionWriterLock(tx,session.id,b.run_id,owner);
+        return NextResponse.json({session_id:session.id,released:true},{headers:{'Cache-Control':'no-store'}});
+      }
+      const lease=b.action==='start' ? await acquireInTransaction(tx,session.id,b.run_id,owner) : await heartbeatSessionWriterLock(tx,session.id,b.run_id,owner);
+      const updated=await updateLifecycleMetadata(tx,session.id,b,owner);
+      return NextResponse.json({session_id:session.id,task_id:updated.taskId,external_key:session.externalKey,title:updated.title,summary:updated.contextSummary,lease}, {headers:{'Cache-Control':'no-store'}});
+    });
+  } catch(error) {
+    if(error instanceof LifecycleError) return pluginError(error.code,error.status);
+    logError({consequence:'Unable to update session lifecycle',moduleProcess:'session lifecycle / transaction',cause:'registration, writer acquisition or metadata update failed',error});
+    return pluginError('LIFECYCLE_FAILED',500);
+  }
+}

@@ -928,3 +928,17 @@ Destinations originate from the signed platform stamp, never from model output.
 See [connection and presence APIs](protocol-connections.md) for device pairing,
 credential lifecycle, session continuation, presence, notifications, scoped search,
 and session file import/export.
+
+## Session lifecycle and context reads (0.4.19)
+
+See [the lifecycle contract](session-lifecycle.md) for bodies, permissions and errors.
+
+- `POST /api/v1/plugin/lifecycle`: canonical registration, generated metadata, writer start/heartbeat/end.
+- `POST /api/v1/plugin/sync`: `run_id` is required after lifecycle management begins.
+- `GET /api/v1/tasks/:id/context-policy`, `PUT /api/v1/tasks/:id/context-policy`: owner-only subtree policy and connection allowlist; expected revision and CSRF on writes.
+- `POST /api/v1/plugin/context-grants`: separate short-lived read grant for an authorized active run.
+- `GET /api/v1/agent/context`: paginated ancestor/sibling manifest, `offset`.
+- `GET /api/v1/agent/context/sources/:id/messages`: scoped history, `after`, `limit`, `snapshot`.
+
+Read credentials cannot upload, resume, edit tasks, or access topics. Lifecycle
+requests reject unknown fields, including all topic fields. Context reads are no-store.

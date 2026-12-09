@@ -1,8 +1,10 @@
 # Task context inheritance and read-only history
 
-Status: proposed design, December 7, 2026. The implementation assessment below
-was checked against [the main source snapshot at 89eb1e8](https://github.com/Nesbitt-bot/personal-context-protocol/tree/89eb1e8d9ce7e4f2b223fb088af196831feb4a36). These proposed APIs and permissions are
-not available yet. The local task-version changes are a separate work in progress.
+Status: the first server-to-Codex implementation ships in server 0.4.19 and
+Codex plugin 0.4.5 (December 8, 2026). See [Session lifecycle](session-lifecycle.md)
+for setup, implemented APIs, failure handling and adapter boundaries. The sections
+below retain the broader design; structured publication, scoped search and other
+adapters are future work, not current API promises.
 
 ## Intended experience
 
@@ -24,34 +26,19 @@ Shared directory, project tag, category, or similar title is not that mapping.
 
 ## Current implementation and gap
 
-| Capability | Current evidence | Remaining work |
-| --- | --- | --- |
-| Task hierarchy | `tasks.parent_id`; task creation and moves validate parents and prevent cycles | Resolve the hierarchy for agent context reads |
-| Session membership and resources | `sessions.task_id`, `task_resources`; task detail lists directly attached, visible sessions | Build a filtered ancestor/sibling manifest with stable read handles |
-| Goals and summaries | Task `description`, session `context_title` / `context_summary`, and recorded compactions | A versioned, authoritative task brief with explicit provenance and conflict rules |
-| History access | Session transcript/review; manager search; service recall/search and turn grants | A task-scoped read capability and shared authorization resolver |
-| Connection authorization | Owner checks and explicit upload/resume grants; verified transcript handoff | Add an independent context-read purpose; never reinterpret upload as permission to read relatives |
-| Automatic context | OpenClaw injects bounded cross-session context for authorized channel turns | Task-aware startup/refresh and read tools across supported adapters |
-| History freshness | Stable external keys, message ordinals, sync receipts; plugin handoff checks snapshot hashes | Bundle revisions, per-source freshness, incremental reads and reparent invalidation |
-| Task change ledger | Local migration `034_task_versions.sql` and human versions/revert routes are uncommitted in the inspected checkout | Land and verify separately; a change ledger alone does not deliver inherited goals |
+Implemented: owner subtree policies with explicit connection selection; separate
+short-lived read grants; ancestor title/description revisions; immediate sibling
+and session indexes; bounded transcript reads; canonical session/task registration;
+writer leases; prompt-derived naming; verified final sync and release; Codex
+startup/turn/compaction refresh with local history commands.
 
-The storage and retrieval foundations exist. The end-to-end child-task behavior
-is missing: neither a task tree in the UI nor a broad manager search implements
-automatic, read-only inheritance. This is a bounded server-and-adapter feature,
-with authorization and session-to-task binding as the main integration work.
-
-The human task routes use browser authentication. `/manager/tasks` currently
-upserts task attributes and links a session; it does not expose an ancestor or
-sibling context-read API. Public recording discovery describes one session and
-must not be expanded to disclose private relatives.
-
-Source entry points in the repository:
-
-- `src/lib/schema.ts`, `src/lib/task-store.ts`, `src/lib/task-views.ts`
-- `src/lib/board-access.ts`, `src/lib/session-access.ts`, `src/lib/plugin-auth.ts`
-- `src/lib/agent-discovery.ts`, `src/lib/middleware.ts`, `src/lib/turn-grants.ts`
-- `src/app/api/v1/manager/tasks/route.ts`, `src/app/api/v1/manager/search/route.ts`
-- `src/app/api/v1/plugin/handoff/route.ts`, `adapters/openclaw/index.js`
+A task description is currently the shared brief. Generated descriptions are
+marked as reference material. The richer publication model below (separate goal,
+constraints, acceptance criteria, source citations and optimistic publication)
+is not yet implemented. Neither are semantic context search, automatic mapping
+of native subagent thread ancestry, or delivery through other adapters. Use the
+existing human task/session linking controls to assign a session once; subsequent
+starts preserve that assignment. Existing unrelated task-version work is separate.
 
 ## What a child receives
 
@@ -115,7 +102,7 @@ and history reads using source IDs, revisions and ordinal ranges, without loggin
 credentials or duplicating transcript bodies. Return private, no-store responses;
 denied and nonexistent sources must be indistinguishable to the caller.
 
-## Canonical briefs and historical prompts
+## Canonical briefs and historical prompts (target design)
 
 Store an append-only `task_context_revisions` record containing `task_id`,
 revision, goal, constraints, acceptance criteria, author, publication time and
@@ -146,17 +133,17 @@ role. Derived summaries cite their source range and revision. Later corrections
 or human message edits/deletions invalidate affected summaries; the task change
 ledger must not be mistaken for the conversation transcript.
 
-## Proposed API and adapter flow
+## API and adapter flow
 
-The paths below are a proposed contract, not additions to the implemented API
-reference. A trusted connection exchanges an authorized home-session binding for
-a context grant; all subsequent context routes require that read-only grant.
+The read-grant, manifest and messages paths below are implemented; search remains
+proposed. A trusted connection exchanges an authorized home-session binding for
+a context grant; subsequent context reads require that separate credential.
 
-| Proposed operation | Purpose |
+| Operation | Purpose |
 | --- | --- |
 | `POST /api/v1/plugin/context-grants` | Derive home task from the authorized session and issue a short-lived read grant within an existing policy |
 | `GET /api/v1/agent/context` | Return current brief bundle, manifest pages, revision and source freshness |
-| `POST /api/v1/agent/context/search` | Search only allowed source handles; POST performs retrieval, not a content mutation |
+| Proposed `POST /api/v1/agent/context/search` | Search only allowed source handles; POST performs retrieval, not a content mutation |
 | `GET /api/v1/agent/context/sources/:handle/messages` | Read a bounded, cursor-based range from an allowed session |
 
 1. Resolve the existing native external key to its canonical PCP session. Use
@@ -193,38 +180,13 @@ cached brief is explicitly stale; do not silently claim fresh goals or broaden
 access. An uncached task cannot claim successful inheritance. Ordinary work may
 continue only where it does not depend on the missing context.
 
-## Delivery sequence and next step
+## Next steps
 
-1. **Server contract and access tests.** Implement one shared relationship and
-   permission resolver, policy storage, current brief revisions, read grants,
-   and a paginated manifest/history API. Keep the existing writers unchanged.
-2. **One complete adapter path.** Add binding, startup/turn refresh and read tools
-   to one coding adapter, using a fixture parent with two children. Demonstrate
-   the actual prompt receiving the brief; registration/check-in alone is not
-   evidence that an agent consumed context.
-3. **Owner controls and observability.** Show inherited briefs, source links,
-   effective scope, freshness and read events in task detail. Provide publish,
-   disable and revoke controls; then add other adapters through the same contract.
-4. **Optional retrieval improvements.** Add cited decision summaries and semantic
-   ranking only after deterministic scoped reads work. Neither is a prerequisite.
-
-The next implementation milestone should be steps 1 and 2 together: a parent
-goal reaches a child automatically, and that child reads a sibling decision using
-a credential that cannot write to either relative. Do not start by widening
-session tokens or granting every child global `read_all`.
-
-Acceptance checks for that milestone:
-
-- A child starts with current ancestor goals and its assignment without pasted
-  parent prompts; a parent revision is visible on the child's next turn.
-- Sibling reads work, while writes to parent/sibling sessions and task edits fail.
-- Unrelated tasks, sibling descendants, null-parent roots, inaccessible sessions
-  within visible tasks, other owners and group sessions disclose no metadata.
-- Reparenting, session reassignment, policy changes, disconnect and grant expiry
-  deny stale handles; an agent cannot expand access by choosing another task ID.
-- Pagination, long histories, duplicate delivery, compaction, human corrections
-  and missing/partial sync retain source identities and report completeness.
-- Imported history stays reference data, and injected context is not re-uploaded.
+The first complete path is implemented and tested in the bound Codex adapter.
+Next, add explicit native parent/child assignment at launch so a new task is
+placed under its intended parent automatically. Then add owner-approved brief
+publication with exact source references, other adapters, and scoped search.
+Keep these separate from write authority and preserve the existing test boundaries.
 
 ## Related implemented documentation
 

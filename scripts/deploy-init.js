@@ -496,6 +496,8 @@ function schemaStatements(version) {
     'ALTER TABLE tasks ALTER COLUMN priority DROP NOT NULL',
     'ALTER TABLE tasks ALTER COLUMN priority SET DEFAULT NULL',
     'ALTER TABLE tasks ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES users(id) ON DELETE SET NULL',
+    'ALTER TABLE topics ADD COLUMN IF NOT EXISTS external_key text',
+    'CREATE UNIQUE INDEX IF NOT EXISTS topics_external_key_idx ON topics(external_key) WHERE external_key IS NOT NULL',
     'ALTER TABLE topics ADD COLUMN IF NOT EXISTS owner_user_id text REFERENCES users(id) ON DELETE SET NULL',
   `CREATE TABLE IF NOT EXISTS plugin_instances (
   id text PRIMARY KEY,
@@ -613,6 +615,10 @@ async function main() {
       if (!connections) await tx.unsafe(await readFile(join(__dirname, '../drizzle/031_connections.sql'), 'utf8'));
       const [devicesInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '033_notification_devices'`;
       if (!devicesInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/033_notification_devices.sql'), 'utf8'));
+      const [writerLocksInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '035_session_writer_locks'`;
+      if (!writerLocksInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/035_session_writer_locks.sql'), 'utf8'));
+      const [contextInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '036_task_context'`;
+      if (!contextInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/036_task_context.sql'), 'utf8'));
     });
 
     await sql`

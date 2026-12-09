@@ -168,6 +168,8 @@ export const tasks = pgTable('tasks', {
   parentId: text('parent_id').references((): AnyPgColumn => tasks.id, { onDelete: 'cascade' }),
   topicId: text('topic_id').references(() => topics.id, { onDelete: 'set null' }),
   title: text('title').notNull(),
+  generatedTitle: text('generated_title'),
+  generatedDescription: text('generated_description'),
   // Stable plugin key so a sync tool can find-or-create this task (migration 018).
   externalKey: text('external_key'),
   description: text('description'),
@@ -242,6 +244,8 @@ export const sessions = pgTable('sessions', {
   // Migration 018: which agent ran on which machine for this session.
   agentName: text('agent_name'),
   deviceId: text('device_id'),
+  generatedTitle: text('generated_title'),
+  generatedSummary: text('generated_summary'),
   contextTitle: text('context_title'),
   contextSummary: text('context_summary'),
   syncClockJson: jsonb('sync_clock_json').notNull().default({}),
@@ -261,6 +265,20 @@ export const sessionPresence = pgTable('session_presence', {
   expiredAt: timestamp('expired_at', { withTimezone: true }),
   seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => ({ pk: primaryKey({ columns: [table.sessionId, table.reporter] }) }));
+
+// One active remote writer lease per PCP session. The lease is separate from
+// presence so a live process cannot silently become a second transcript writer.
+export const sessionWriterLocks = pgTable('session_writer_locks', {
+  sessionId: text('session_id').primaryKey().references(() => sessions.id, { onDelete: 'cascade' }),
+  runId: text('run_id').notNull(),
+  ownerKey: text('owner_key').notNull(),
+  acquiredAt: timestamp('acquired_at', { withTimezone: true }).notNull().defaultNow(),
+  heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, table => ({
+  ownerKeyIdx: index('session_writer_locks_owner_key_idx').on(table.ownerKey),
+  expiresAtIdx: index('session_writer_locks_expires_at_idx').on(table.expiresAt),
+}));
 
 // Server-confirmed transcript sync state. Presence is deliberately separate:
 // a live agent may still have an unuploaded transcript, and a synced session

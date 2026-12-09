@@ -2,16 +2,18 @@
 
 Owner-visible future work for Personal Context Protocol. Keep this list focused on versioned product work, not per-round scratch notes.
 
-## Task context inheritance (proposed)
+## Task context inheritance
 
-See [design and implementation assessment](task-context.md). Existing task trees
-and session recording do not yet provide automatic parent/sibling context.
+See [lifecycle setup](session-lifecycle.md) and [design](task-context.md).
 
-- [ ] Add owner-authorized task sharing, versioned briefs and read-only grants.
-- [ ] Resolve ancestor/sibling source manifests with per-session access checks.
-- [ ] Deliver briefs automatically in one adapter and expose scoped history tools.
-- [ ] Verify goal refresh, write rejection, scope changes and partial-sync behavior.
-- [ ] Add task-detail controls and then extend the contract to other adapters.
+- [x] Owner-authorized subtree policies, title/description revisions and read grants.
+- [x] Ancestor/sibling manifests with per-session owner and access checks.
+- [x] Bound Codex startup/turn/compaction briefs and scoped history commands.
+- [x] Writer leases, generated names, verified final flush and expiry fallback.
+- [x] Task-detail sharing controls and access/revocation regression tests.
+- [ ] Native parent/child task assignment at launch.
+- [ ] Structured owner-approved briefs with exact conversation source references.
+- [ ] Other adapters, scoped semantic search and immutable history snapshots.
 
 ## Sprint board (shipped)
 

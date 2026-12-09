@@ -26,7 +26,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (remoteId) await launch(payload, remoteId, config, token);
     }
   } catch (err) {
-    console.error(`PCP session registration failed: ${err.message}`);
+    console.error('Unable to synchronize session: Codex lifecycle / hook - configuration, authorization or transcript processing failed; inspect private sync diagnostics.');
     process.exitCode = 1;
   }
 }

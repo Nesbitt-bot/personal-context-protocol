@@ -199,3 +199,14 @@ and an atomic pending-to-approved transition. A claimed poll is rejected on repl
 checking in with the locally persisted secret activated during approval. Link codes stay in the URL fragment,
 then tab storage through sign-in; API submissions use POST bodies. Names are
 self-reported and the page asks users to approve only a connection they initiated.
+
+## Task context and writer separation
+
+The [session lifecycle](session-lifecycle.md) separates upload authority, an
+exclusive 65-second writer lease, and short-lived context-read grants. An owner
+selects connections per subtree; migration never grants sharing implicitly.
+Every read checks current ownership, policy, hierarchy, source membership,
+connection/account validity and the active run. Context tokens cannot write and
+are never returned in model-visible hook output. Group/foreign/unowned sources
+are excluded. SQL INSERT guards fence legacy transcript ingestion on managed
+sessions. Revocation cannot erase context already delivered to an agent.

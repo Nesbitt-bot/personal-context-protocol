@@ -13,7 +13,7 @@ export function parseTranscript(text, id) {
     const p = record.payload;
     if (record.type !== 'response_item' || p?.type !== 'message' || !['user','assistant'].includes(p.role) || p.channel === 'analysis' || p.recipient) continue;
     const text = (typeof p.content === 'string' ? p.content : (p.content || []).filter(c => ['input_text','output_text','text'].includes(c.type)).map(c => c.text || '').join('\n')).trim();
-    if (!text || /^<(environment_context|subagent_notification|permissions instructions|system-reminder|turn_aborted|user_instructions)[ >]/.test(text)) continue;
+    if (!text || /^<(environment_context|subagent_notification|permissions instructions|system-reminder|turn_aborted|user_instructions|pcp_context)[ >]/.test(text)) continue;
     const time = Date.parse(record.timestamp) || null;
     const hash = digest(JSON.stringify(['codex', id, p.role, time, text]));
     const occurrence = seen.get(hash) || 0; seen.set(hash, occurrence + 1);
@@ -38,21 +38,24 @@ export async function track(cfg, hook) {
   await atomic(join(cfg.stateDir, 'sessions', `${hook.session_id}.json`), JSON.stringify({ session_id: hook.session_id, transcript_path: file }));
   return file;
 }
-export async function syncTranscript(cfg, hook, request = fetch) {
+export async function syncTranscript(cfg, hook, request = fetch, lease) {
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(hook.session_id || '')) throw Error('INVALID_SESSION_ID');
   return locked(join(cfg.stateDir, `${hook.session_id}.lock`), async () => {
     try {
       const file = await source(cfg, hook), text = await readFile(file, 'utf8'), fingerprint = digest(text);
       const messages = parseTranscript(text, hook.session_id);
-      if (!messages.length) return;
+      if (!messages.length && !lease) return;
       const receiptFile = join(cfg.stateDir, 'receipts', `${hook.session_id}.json`);
       const old = await json(receiptFile, null);
-      if (old?.fingerprint === fingerprint && old.baseUrl === cfg.baseUrl && old.instance_id === cfg.instanceId && Date.now() - (old.verified_at || 0) < 300000) return old;
-      const base = { native_id: hook.session_id, fingerprint };
+      if (!lease?.force && old?.fingerprint === fingerprint && old.baseUrl === cfg.baseUrl && old.instance_id === cfg.instanceId && Date.now() - (old.verified_at || 0) < 300000) return old;
+      const base = { native_id: hook.session_id, fingerprint, ...(lease ? {run_id:lease.runId} : {}) };
       // Replaying identities repairs a lost local cursor and remains idempotent.
-      for (let i = 0; i < messages.length; i += 20) await call(cfg, 'sync', { ...base, messages: messages.slice(i, i + 20) }, request);
+      for (let i = 0; i < messages.length; i += 20) {
+        if(lease)await call(cfg,'lifecycle',{native_id:hook.session_id,run_id:lease.runId,action:'heartbeat'},request);
+        await call(cfg, 'sync', { ...base, messages: messages.slice(i, i + 20) }, request);
+      }
       const checked = await call(cfg, 'sync', { ...base, messages: [], expected_ids: messages.map(m => m.external_id), expected_hash: digest(JSON.stringify(messages.map(m => [m.external_id, m.role, m.content]))) }, request);
-      if (!checked.verified || checked.external_key !== `${cfg.deviceId}:codex:${hook.session_id}` ||
+      if (!checked.verified || checked.external_key !== (lease?.externalKey || `${cfg.deviceId}:codex:${hook.session_id}`) ||
         checked.sync?.source_fingerprint !== fingerprint || checked.sync?.state !== 'synced') throw Error('REMOTE_TRANSCRIPT_MISMATCH');
       if (digest(await readFile(file, 'utf8')) !== fingerprint) {
         await call(cfg, 'sync', { ...base, messages: [] }, request);

@@ -21,6 +21,9 @@ create a replacement token after upgrading.
 
 [Documentation](https://nesbitt-bot.github.io/personal-context-protocol/) | [API Spec](docs/protocol.md) | [Vercel Deploy](docs/deployment-vercel-neon.md) | [Docker Compose](docs/deployment-docker-compose.md)
 
+See [session lifecycle and task context](docs/session-lifecycle.md) for automatic
+Codex naming, writer leases, verified sync, and owner-enabled parent/sibling reads.
+
 ## What It Does
 
 Personal Context Protocol stores AI conversation context in user-managed topics and sessions.

@@ -289,3 +289,12 @@ instances and session ownership are unchanged.
 Clears stored plugin model and reasoning defaults. The MVP leaves these values
 unknown so PCP cannot overwrite a local Codex profile or session with an incorrect
 model policy.
+
+## 035–036: writer lifecycle and task context
+
+`035_session_writer_locks.sql` adds writer leases, retired runs, generated metadata
+markers, and transcript INSERT fencing. `036_task_context.sql` adds explicit
+subtree policies, title/description revision capture, hashed read grants and move
+revocation. Both are idempotent and registered in deploy and runtime bootstrap.
+They preserve existing data and default to no context-sharing policy. Old clients
+can write never-managed sessions; managed sessions require the new lifecycle.

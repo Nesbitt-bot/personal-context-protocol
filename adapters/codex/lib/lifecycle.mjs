@@ -1,0 +1,84 @@
+import { randomUUID } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { atomic, call, json, locked, diagnostic } from './instance.mjs';
+import { parseTranscript, source, syncTranscript } from './transcript.mjs';
+import { findThreadWriter, writerIsLive } from './local-activity.mjs';
+import { redactSecrets } from './redact.mjs';
+
+const validId=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || '');
+export const lifecycleFile=(cfg,id)=>join(cfg.stateDir,'lifecycle',`${id}.json`);
+export async function metadata(cfg,hook) {
+  let rows=[];
+  if(hook.transcript_path) rows=parseTranscript(await readFile(await source(cfg,hook),'utf8'),hook.session_id);
+  const prompts=rows.filter(r=>r.role==='user').map(r=>r.content);
+  if(hook.prompt?.trim())prompts.push(redactSecrets(hook.prompt).text.trim());
+  if(!prompts.length)return {};
+  const first=prompts[0].replace(/\s+/g,' ').trim();
+  return {title:first.slice(0,120),summary:`Goal: ${first.slice(0,1800)}${prompts.length>1?`\nLatest request: ${prompts.at(-1).slice(0,1800)}`:''}`};
+}
+
+/** Persist the run before network I/O: retries keep their identity. A new actual
+ * session after a completed end gets a new run; Stop and compaction keep it. */
+export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWriter=writerIsLive}={}) {
+  const id=hook.session_id;if(!validId(id))throw Error('INVALID_SESSION_ID');
+  return locked(join(cfg.stateDir,'lifecycle',`${id}.lock`),async()=>{
+    const file=lifecycleFile(cfg,id);
+    let state=await json(file,null);
+    if(state && (state.baseUrl!==cfg.baseUrl || state.instanceId!==cfg.instanceId))state=null;
+    if(poll && state?.status==='active' && !state.owner)return; // Unknown process liveness: hooks renew; the server lease expires on crash.
+    const starting=['SessionStart','UserPromptSubmit'].includes(hook.hook_event_name);
+    if(poll && ['closed','blocked'].includes(state?.status))return;
+    if(!poll && !starting && state?.status==='closed')return;
+    const owner=starting ? await findThreadWriter(id) : state?.owner;
+    if(!state || (starting && ['closed','blocked'].includes(state.status))) {
+      state={runId:randomUUID(),baseUrl:cfg.baseUrl,instanceId:cfg.instanceId,status:'starting',owner,transcript_path:hook.transcript_path};
+    }
+    if(owner && state.owner && owner.fd!==state.owner.fd && await confirmWriter(state.owner))throw Error('LOCAL_SESSION_ALREADY_ACTIVE');
+    if(owner)state.owner=owner;
+    if(hook.transcript_path)state.transcript_path=hook.transcript_path;
+    if(state.status!=='releasing' && (hook.hook_event_name==='SessionEnd' || (poll && !await confirmWriter(state.owner))))state.status='closing';
+    await atomic(file,JSON.stringify(state));
+    const current={...hook,transcript_path:state.transcript_path};
+    try {
+      if(state.status==='releasing') {
+        await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'end'},request);
+        state.status='closed';state.context=null;await atomic(file,JSON.stringify(state));return state;
+      }
+      const meta=await metadata(cfg,current);
+      const result=await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'start',...meta},request);
+      Object.assign(state,{externalKey:result.external_key,remoteId:result.session_id,taskId:result.task_id,expiresAt:result.lease.expires_at});
+      if(state.status!=='closing')state.status='active';
+      await atomic(file,JSON.stringify(state));
+      if(current.transcript_path) {
+        const receipt=await syncTranscript(cfg,current,request,{...state,force:state.status==='closing'});
+        if(!receipt)throw Error('FINAL_SYNC_NOT_CONFIRMED');
+      }
+      if(state.status==='closing') {
+        state.status='releasing';state.context=null;await atomic(file,JSON.stringify(state));
+        await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'end'},request);
+        state.status='closed';state.context=null;
+      }
+      await atomic(file,JSON.stringify(state));
+      return state;
+    }catch(error){
+      // A fenced run never starts a new run in the background. A deliberate
+      // SessionStart/UserPromptSubmit is required after conflict resolution.
+      if(['SESSION_RUN_ENDED','SESSION_LOCKED'].includes(error.code))state.status='blocked';
+      await atomic(file,JSON.stringify(state));
+      await diagnostic(cfg,'SYNC_FAILED',id);throw error;
+    }
+  });
+}
+
+export async function heartbeatLifecycles(cfg,request=fetch,confirmWriter=writerIsLive) {
+  const names=await readdir(join(cfg.stateDir,'lifecycle')).catch(()=>[]);
+  await Promise.allSettled(names.filter(n=>n.endsWith('.json')).map(async name=>{
+    const id=name.slice(0,-5);if(!validId(id))return;
+    await locked(join(cfg.stateDir,'lifecycle',`${id}.lock`),async()=>{
+      const state=await json(lifecycleFile(cfg,id),null);
+      if(state?.status!=='active' || state.baseUrl!==cfg.baseUrl || state.instanceId!==cfg.instanceId || !await confirmWriter(state.owner))return;
+      await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'heartbeat'},request,4500);
+    });
+  }));
+}

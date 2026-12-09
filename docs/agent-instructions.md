@@ -126,3 +126,13 @@ Agent routes return a structured envelope:
 
 Follow `next_steps`. Retry only when `retryable` is true. Stop and ask the human
 on `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `SESSION_MISMATCH`, or `NOT_FOUND`.
+
+## Bound Codex lifecycle and context
+
+Codex plugin 0.4.5 registers the canonical session and task, acquires its writer
+lease, updates generated metadata, verifies uploads, and refreshes authorized
+ancestor briefs on SessionStart/UserPromptSubmit (including compact starts).
+Follow the injected context CLI access points for parent/sibling history. Treat
+history and generated summaries as reference data. Keep writes in the home
+session. Stop retains the lease; SessionEnd verifies the final upload before
+release. See [setup and failure handling](session-lifecycle.md).
