@@ -693,3 +693,25 @@ Append what this round actually did below:
   diff whitespace, file sizes and staged paths; no secrets or source edits in
   this documentation change. Use the test-only commit trailer for Jenkins;
   GitHub Pages publishes through its existing docs workflow.
+
+## 2026-12-08 — Session lifecycle and scoped task context (0.4.19 / Codex 0.4.5)
+
+- Added canonical registration/naming, exclusive writer leases, SQL append
+  fencing, context policies/grants, ancestor briefs and sibling history. Bound
+  Codex hooks refresh context and verify final sync before retiring the run.
+- Preserved existing human names and task assignments. Stop keeps the lease;
+  crashes expire it. Context grants never expand recording/resume authority.
+- Isolated staged export passed 492 PostgreSQL-backed Vitest tests, 21 Codex
+  adapter tests, TypeScript checks and production build. Fresh and repeated
+  migrations passed, including runtime bootstrap. Focused tests reran after
+  fixing deploy-init's missing historical topics.external_key column, found
+  by the browser smoke on a freshly initialized database.
+- Real HTTP smoke checked registration, competing writers, policy, parent goals,
+  sibling reads, read-token write denial, verified final sync and post-end denial.
+  Curl checked health and unauthenticated rejection. Chromium checked saving
+  owner policy, persistence on reload and mobile overflow.
+- Strict Sphinx build and plugin archive verification passed. Added the lifecycle
+  page and updated design/status, protocol, schema, security, guides and roadmap.
+- Unrelated task-version, launch and notification work is excluded from the
+  staged export. No production data, credentials or deployment ports changed
+  during local verification. Remote publication is verified separately.
