@@ -9,12 +9,13 @@ import { pluginConfigSchema } from '@/lib/plugin-contract';
 import { mergeSessionMessages } from '@/lib/sync-store';
 import { lastImportOrdinal } from '@/lib/import-receipts';
 import { mergeMessagesSchema } from '@/lib/project-validations';
-import { firstPromptTitle, needsPromptTitle, resolveLifecycleSession, updateLifecycleMetadata } from '@/lib/session-lifecycle';
+import { resolveLifecycleSession } from '@/lib/session-lifecycle';
 import { verifySessionWriterLock, LifecycleError } from '@/lib/session-writer-lock';
 import { upsertSyncReceipt, syncReceiptJson } from '@/lib/sync-receipts';
 
 export const dynamic = 'force-dynamic';
 const bodySchema = z.object({ native_id: z.string().uuid().optional(), session_id: z.string().min(1).optional(), fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  title: z.string().trim().max(200).optional(),
   messages: mergeMessagesSchema.shape.messages.min(0),
   run_id: z.string().uuid().optional(),
   expected_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -69,14 +70,6 @@ export async function POST(request: NextRequest) {
       sourceFingerprint: b.fingerprint, snapshotHash, cursor: await lastImportOrdinal(tx, session.id),
       state: mismatch ? 'failed' : verified ? 'synced' : 'queued', lastError: mismatch ? 'REMOTE_TRANSCRIPT_MISMATCH' : null }, tx);
     if (mismatch) return pluginError('REMOTE_TRANSCRIPT_MISMATCH', 409);
-    if (needsPromptTitle(session)) {
-      // Merge sorts timestamp ties by external ID. Prefer the adapter's actual
-      // transcript order on first upload and on verified legacy replays.
-      const title = b.expected_ids
-        ? firstPromptTitle(b.expected_ids.map(id => byExternal.get(id)!))
-        : firstPromptTitle(recorded.sort((a,b) => a.ordinal - b.ordinal)) ?? firstPromptTitle(b.messages);
-      await updateLifecycleMetadata(tx, session.id, {title}, `plugin:${instance.id}`);
-    }
     if (verified) await tx.update(pluginInstances).set({ lastConfirmedSyncAt: new Date() }).where(eq(pluginInstances.id, instance.id));
     return NextResponse.json({ session_id: session.id, external_key: key, verified, appended: merged.appended, sync: syncReceiptJson(receipt) });
   }); } catch (error) {

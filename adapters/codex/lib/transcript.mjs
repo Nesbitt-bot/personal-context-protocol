@@ -5,12 +5,19 @@ import { redactSecrets } from './redact.mjs';
 import { atomic, call, diagnostic, locked, json } from './instance.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
+const modelName = value => typeof value === 'string' && /^[a-z0-9][a-z0-9._:/+-]{0,99}$/i.test(value) && value !== 'unknown' ? value : undefined;
 export function parseTranscript(text, id) {
   const records = text.split('\n').filter(x => x.trim()).map(line => JSON.parse(line));
   if (records.find(r => r.type === 'session_meta')?.payload?.id !== id) throw Error('TRANSCRIPT_IDENTITY_MISMATCH');
   const seen = new Map(), messages = [];
+  let turnModel;
   for (const record of records) {
     const p = record.payload;
+    if (record.type === 'event_msg' && ['task_started','turn_started'].includes(p?.type)) turnModel = undefined;
+    if (record.type === 'turn_context') {
+      turnModel = modelName(p?.model);
+      continue;
+    }
     if (record.type !== 'response_item' || p?.type !== 'message' || !['user','assistant'].includes(p.role) || p.channel === 'analysis' || p.recipient) continue;
     const text = (typeof p.content === 'string' ? p.content : (p.content || []).filter(c => ['input_text','output_text','text'].includes(c.type)).map(c => c.text || '').join('\n')).trim();
     if (!text || /^<(environment_context|subagent_notification|permissions instructions|system-reminder|turn_aborted|user_instructions|pcp_context)[ >]/.test(text)) continue;
@@ -19,7 +26,10 @@ export function parseTranscript(text, id) {
     const occurrence = seen.get(hash) || 0; seen.set(hash, occurrence + 1);
     const content = redactSecrets(text).text;
     if (content.length > 100000) throw Error('TRANSCRIPT_MESSAGE_TOO_LARGE');
+    // Model metadata must not change the stable message identity on replay.
+    const model = p.role === 'assistant' && (modelName(p.model) || turnModel);
     messages.push({ external_id: `${hash}:${occurrence}`, role: p.role, content, provider: 'codex',
+      ...(model && { base_model: model }),
       ...(time && time >= 946684800000 ? { provider_timestamp: new Date(time).toISOString() } : {}) });
   }
   if (messages.length > 20000) throw Error('TRANSCRIPT_TOO_LARGE');

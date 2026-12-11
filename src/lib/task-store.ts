@@ -4,6 +4,7 @@ import { events, projects, sessions, taskBoards, taskProjects, taskResources, ta
 import { createId } from './auth';
 import { generateUniqueTitle } from './naming';
 import { lockTitleAllocation } from './session-store';
+import { agentTaskTitle } from './agent-task-title';
 
 /**
  * Sprint-board writes (migration 017). Tasks are units of work inside a
@@ -327,6 +328,8 @@ export interface EnsureTaskByKeyInput {
  * session updates its task instead of forking a new one.
  */
 export async function ensureTaskByExternalKey(input: EnsureTaskByKeyInput, actor: string, now = new Date()): Promise<{ task: TaskRow; created: boolean }> {
+  const codex = input.externalKey?.includes(':codex:');
+  if (codex && input.title != null && !agentTaskTitle(input.title)) throw new TaskError('Codex task sync requires a descriptive title', 422);
   if (input.externalKey) {
     const [existing] = await db.select().from(tasks).where(eq(tasks.externalKey, input.externalKey)).limit(1);
     if (existing) {
@@ -350,6 +353,7 @@ export async function ensureTaskByExternalKey(input: EnsureTaskByKeyInput, actor
       .innerJoin(tasks, eq(tasks.id, sessions.taskId)).where(eq(sessions.externalKey, input.externalKey)).limit(1);
     if (bound) return { task: bound.task, created: false };
   }
+  if (codex && !input.title) throw new TaskError('Codex task creation requires a descriptive title', 422);
   const created = await createTask({
     title: input.title,
     externalKey: input.externalKey,

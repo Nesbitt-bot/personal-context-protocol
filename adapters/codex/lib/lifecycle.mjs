@@ -5,17 +5,19 @@ import { atomic, call, json, locked, diagnostic } from './instance.mjs';
 import { parseTranscript, source, syncTranscript } from './transcript.mjs';
 import { findThreadWriter, writerIsLive } from './local-activity.mjs';
 import { redactSecrets } from './redact.mjs';
+import { taskTitle, threadTitle } from './task-title.mjs';
 
 const validId=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || '');
 export const lifecycleFile=(cfg,id)=>join(cfg.stateDir,'lifecycle',`${id}.json`);
 export async function metadata(cfg,hook) {
+  const title = taskTitle(hook.task_title) || await threadTitle(cfg, hook.session_id);
   let rows=[];
   if(hook.transcript_path) rows=parseTranscript(await readFile(await source(cfg,hook),'utf8'),hook.session_id);
   const prompts=rows.filter(r=>r.role==='user').map(r=>r.content);
   if(hook.prompt?.trim())prompts.push(redactSecrets(hook.prompt).text.trim());
-  if(!prompts.length)return {};
+  if(!prompts.length)return {title};
   const first=prompts[0].replace(/\s+/g,' ').trim();
-  return {title:first.slice(0,120),summary:`Goal: ${first.slice(0,1800)}${prompts.length>1?`\nLatest request: ${prompts.at(-1).slice(0,1800)}`:''}`};
+  return {title,summary:`Request: ${first.slice(0,1800)}${prompts.length>1?`\nLatest request: ${prompts.at(-1).slice(0,1800)}`:''}`};
 }
 
 /** Persist the run before network I/O: retries keep their identity. A new actual
@@ -37,15 +39,21 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
     if(owner && state.owner && owner.fd!==state.owner.fd && await confirmWriter(state.owner))throw Error('LOCAL_SESSION_ALREADY_ACTIVE');
     if(owner)state.owner=owner;
     if(hook.transcript_path)state.transcript_path=hook.transcript_path;
+    if(hook.task_title && state.status==='starting')state.taskTitle=taskTitle(hook.task_title);
     if(state.status!=='releasing' && (hook.hook_event_name==='SessionEnd' || (poll && !await confirmWriter(state.owner))))state.status='closing';
     await atomic(file,JSON.stringify(state));
-    const current={...hook,transcript_path:state.transcript_path};
+    const current={...hook,task_title:state.taskTitle,transcript_path:state.transcript_path};
     try {
       if(state.status==='releasing') {
         await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'end'},request);
         state.status='closed';state.context=null;await atomic(file,JSON.stringify(state));return state;
       }
       const meta=await metadata(cfg,current);
+      // Do not publish an empty thread to older servers that accept placeholders.
+      if (!meta.title && !state.remoteId) {
+        const receipt=await json(join(cfg.stateDir,'receipts',`${id}.json`),null);
+        if (receipt?.instance_id!==cfg.instanceId || receipt?.baseUrl!==cfg.baseUrl) return {...state,needsTitle:true};
+      }
       const result=await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'start',...meta},request);
       Object.assign(state,{externalKey:result.external_key,remoteId:result.session_id,taskId:result.task_id,expiresAt:result.lease.expires_at});
       if(state.status!=='closing')state.status='active';
@@ -62,6 +70,7 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
       await atomic(file,JSON.stringify(state));
       return state;
     }catch(error){
+      if(error.code==='TASK_TITLE_REQUIRED')return {...state,needsTitle:true};
       // A fenced run never starts a new run in the background. A deliberate
       // SessionStart/UserPromptSubmit is required after conflict resolution.
       if(['SESSION_RUN_ENDED','SESSION_LOCKED'].includes(error.code))state.status='blocked';

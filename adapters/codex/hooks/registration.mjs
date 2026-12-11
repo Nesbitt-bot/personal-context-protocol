@@ -1,4 +1,4 @@
-import { basename } from 'node:path';
+import { threadTitle } from '../lib/task-title.mjs';
 
 export async function register(payload, config, token, request = fetch) {
   const base = new URL(config.baseUrl);
@@ -24,13 +24,15 @@ export async function register(payload, config, token, request = fetch) {
   const existing = await api('sessions/by-key/' + encodeURIComponent(key));
   if (existing.found === true && existing.session_id) return existing.session_id;
   if (existing.found !== false) throw Error('Unexpected PCP lookup response');
+  const title = await threadTitle(config, payload.session_id);
+  if (!title) return ''; // The watcher retries when Codex names the thread.
   // Creating the session creates its linked task on PCP. Reuse the stable
   // import key; never mint another session token on a normal resume.
   const created = await api('sessions', {
     external_key: key,
     agent_name: 'codex',
     device_id: config.deviceId,
-    title: `Codex: ${basename(payload.cwd || '') || 'session'}`,
+    title,
     mode: 'wild',
   });
   if (!created.success || !created.session_id) throw Error('PCP did not confirm registration');

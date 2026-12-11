@@ -7,6 +7,7 @@ import { logError } from '@/lib/logging';
 import { createSessionRecord, findSessionByExternalKey, mintSessionTokenRecord, stampSessionIdentity } from '@/lib/manager-store';
 import { buildRecordingUrl, resolveAppBaseUrl } from '@/lib/recording-url';
 import { normalizeExternalKey } from '@/lib/external-key';
+import { agentTaskTitle } from '@/lib/agent-task-title';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,6 +113,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if ((agentName?.toLowerCase() === 'codex' || externalKey?.includes(':codex:')) && !agentTaskTitle(title)) {
+      return NextResponse.json({ error: 'Unable to create session: Codex registration / task naming - supply a short action and target as title.', code: 'TASK_TITLE_REQUIRED' }, { status: 422 });
+    }
     const { sessionId, title: finalTitle } = await createSessionRecord({
       topicId: folderId,
       title,

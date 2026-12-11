@@ -26,7 +26,14 @@ for the per-device `plugin.outdated` subscription and check-in timing.
 Plugin reports cannot mutate desired config. Invalid reports return 400; unknown
 applied revisions return 409. All responses containing settings are no-store.
 
-`POST /api/v1/plugin/sync` accepts `{native_id,fingerprint,messages,expected_ids?,expected_hash?}`.
+`POST /api/v1/plugin/sync` accepts `{native_id,title?,fingerprint,messages,expected_ids?,expected_hash?}`.
+New Codex sessions require a descriptive `title` (4 to 100 characters) on
+initial sync or lifecycle start. Missing or generic names return 422
+`TASK_TITLE_REQUIRED` without creating records. Upgrade older clients before
+starting new threads; standalone uploads take `--title`. Existing keys do not
+require a title. Each assistant response carries `provider: codex` and the
+actual `base_model` from its message or turn, when available. This is separate
+from installation settings. Model metadata does not change message identity.
 The source key is derived from the credential's device and Codex UUID. Sessions
 must belong to the instance's owner. Batches append using stable external IDs;
 a separate empty final batch verifies expected IDs and the ordered identity/role/content hash and records a durable receipt and a checksum of the

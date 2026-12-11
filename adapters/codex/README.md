@@ -7,8 +7,8 @@ hook in Codex if prompted. Configure `~/.config/pcp/codex.json` with `baseUrl`
 and optionally `tokenFile` (defaults to `~/.config/pcp-operator/session-import.token`).
 Use a private scoped token with `read_all` and `create_sessions` permissions.
 
-The hook sends the device ID, Codex thread ID, agent name and last directory
-component to your PCP. It does not read transcripts, prompts or tool output.
+The manager hook sends the device ID, Codex thread ID, agent name and native
+thread title to PCP. It does not read transcripts, prompts or tool output.
 PCP creates a private session and its linked task; resuming an existing thread
 reuses the external key rather than creating a second task.
 
@@ -38,10 +38,12 @@ legacy registration remains available until an instance is enrolled. See
 
 For script-only clients, use `node bin/pcp-sync.mjs login --base https://pcp.example.com`. See [connection purposes and device authorization](../../docs/plugin-protocol.md).
 
-## Session lifecycle and task context (0.4.5)
+## Session lifecycle and task context (0.4.6)
 
-The bound plugin now acquires a writer lease before sync, generates session/task
-names from redacted prompts, preserves human edits, and verifies final sync before
+The bound plugin uses the native thread title or asks the submitting agent for
+an action and target via the prompt hook before creating a task. It records the
+actual model on each assistant response, acquires a writer lease before sync,
+preserves human edits, and verifies final sync before
 release. Owner-enabled task context arrives through startup/prompt hooks; the
 injected `bin/pcp-context.mjs` commands read parent/sibling history using separate
 private read credentials. See [lifecycle setup](../../docs/session-lifecycle.md).

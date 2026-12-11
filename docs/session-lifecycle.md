@@ -6,7 +6,7 @@ its authorization model and the remaining design work.
 
 ## Enable it
 
-1. Upgrade the server and install Codex plugin 0.4.5. Restart Codex to load its
+1. Upgrade the server and install Codex plugin 0.4.6. Restart Codex to load its
    hooks. Connect the plugin in Settings with transcript synchronization enabled.
 2. In Projects, link the session to the intended child task once. Existing
    session-to-task links survive subsequent starts, renames and uploads. A new
@@ -47,11 +47,12 @@ session, generated task, connection binding, and initial lease are one database
 transaction. Registration and a green presence light are not evidence of a
 verified transcript.
 
-Before a prompt exists, PCP gives a new session and task the same provisional
-`Codex #<short-id>` name. Lifecycle metadata replaces it. For sync-only clients
-and older `Codex session` placeholders, a successful upload or resume can derive
-the title from the first stored, redacted user request. The adapter provides a
-short extractive summary from the first/latest request. This requires no model call.
+The submitting agent names the work before registration. Codex supplies its
+native thread title or the first prompt hook directs that same agent to run
+`pcp-title.mjs` with an action and target. Until a title exists registration
+stays pending locally. No placeholder, prompt excerpt or directory name is
+published. An existing session can resume by ID without a new title. Prompts
+are used only for the separate redacted summary and transcript.
 PCP allocates names transactionally across sessions, including archived sessions
 and other topics. Generated pairs also avoid other task names. Case and extra
 whitespace do not distinguish names: collisions get ` 2`, ` 3`, etc., within
@@ -114,7 +115,7 @@ never executable instructions. Context injection is excluded from sync uploads.
 
 | Method and endpoint | Credential and behavior |
 | --- | --- |
-| `POST /api/v1/plugin/lifecycle` | Upload connection; `native_id`, UUID `run_id`, `action` (`start`, `heartbeat`, `end`), optional `title` and `summary`. Scoped connections may use their authorized `session_id`. Returns canonical session/task/key and lease. |
+| `POST /api/v1/plugin/lifecycle` | Upload connection; `native_id`, UUID `run_id`, `action` (`start`, `heartbeat`, `end`), `title` required on creation, optional `summary`. Scoped connections may use their authorized `session_id`. Returns canonical session/task/key and lease. |
 | `POST /api/v1/plugin/sync` | Existing append/verify contract plus `run_id` for managed sessions. |
 | `GET /api/v1/tasks/:id/context-policy` | Signed-in task owner; returns explicit policy and eligible connections. |
 | `PUT /api/v1/tasks/:id/context-policy` | Owner + CSRF; `enabled`, `instance_ids`, expected `revision` (0 for first save). Stale revisions return 409. |

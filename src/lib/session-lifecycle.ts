@@ -1,37 +1,16 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { createId } from './auth';
-import { connectionSessions, sessions, tasks, events, messages } from './schema';
-import { redactSecrets } from './ingest-export';
-import { normalizeTitle } from './naming';
+import { connectionSessions, sessions, tasks, events } from './schema';
+import { agentTaskTitle } from './agent-task-title';
 import { uniqueSessionTitle } from './session-store';
 import { authorizeConnectionSession, type Connection } from './plugin-auth';
 import { LifecycleError, type LifecycleTx, lockSession } from './session-writer-lock';
 
-export type SessionIdentity = {native_id?: string; session_id?: string};
+export type SessionIdentity = {native_id?: string; session_id?: string; title?: string; summary?: string};
 
-const provisional = (id: string) => `Codex #${id.slice(-8)}`;
 const placeholder = (title: string) => /^(?:Codex session|New Session|Codex #[\da-f]{8})(?: \d+)?$/i.test(title);
 const generated = (row: {title: string; generatedTitle: string | null}) =>
   row.title === row.generatedTitle || (!row.generatedTitle && (placeholder(row.title) || /^Codex: .+/.test(row.title)));
-
-function requestTitle(text?: string) {
-  if (!text) return;
-  const title = normalizeTitle(redactSecrets(text).text);
-  if (!title || placeholder(title) || /^<(environment_context|subagent_notification|permissions instructions|system-reminder|turn_aborted|user_instructions|pcp_context)[ >]/i.test(title)) return;
-  return title;
-}
-
-export function needsPromptTitle(session: typeof sessions.$inferSelect) {
-  return session.agentName === 'codex' && generated(session) && placeholder(session.title);
-}
-
-export function firstPromptTitle(prompts: Iterable<{role:string; content:string}>) {
-  for (const prompt of prompts) {
-    if (prompt.role !== 'user') continue;
-    const title = requestTitle(prompt.content);
-    if (title) return title.slice(0, 120);
-  }
-}
 
 export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connection, body: SessionIdentity, create = false, ending = false) {
   if (instance.purpose !== 'upload') throw new LifecycleError('UPLOAD_PURPOSE_REQUIRED',403);
@@ -43,11 +22,13 @@ export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connect
   const target = instance.scopeSessionId || binding?.sessionId;
   let [session] = await tx.select().from(sessions).where(target ? eq(sessions.id,target) : eq(sessions.externalKey,key)).for('update');
   if (!session && !target && create) {
+    const requested = agentTaskTitle(body.title, body.summary);
+    if (!requested) throw new LifecycleError('TASK_TITLE_REQUIRED', 422);
     const taskId = createId('tsk'), id = createId('ses');
-    const title = await uniqueSessionTitle(tx, provisional(id), { pairedTaskId: taskId });
+    const title = await uniqueSessionTitle(tx, requested, { pairedTaskId: taskId });
     const common = {title, generatedTitle:title, externalKey:key, ownerUserId:instance.ownerUserId};
     await tx.insert(tasks).values({id:taskId,...common});
-    [session] = await tx.insert(sessions).values({id,taskId,...common,sessionClass:'trusted',agentName:'codex',deviceId:instance.deviceId}).returning();
+    [session] = await tx.insert(sessions).values({id,taskId,...common,contextTitle:title,sessionClass:'trusted',agentName:'codex',deviceId:instance.deviceId}).returning();
     await tx.insert(connectionSessions).values({instanceId:instance.id,sessionId:id,purpose:'upload',localKey:key});
     await tx.insert(events).values({id:createId('evt'),sessionId:id,action:'session.created',actor:`plugin:${instance.id}`});
   }
@@ -59,13 +40,7 @@ export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connect
 /** Automatic naming follows only generated values; human and consolidated task names survive sync. */
 export async function updateLifecycleMetadata(tx: LifecycleTx, id: string, metadata: {title?: string; summary?: string}, actor: string) {
   const session = await lockSession(tx,id);
-  let requested = requestTitle(metadata.title);
-  if (!requested && needsPromptTitle(session)) {
-    const prompts = await tx.select({role:messages.role, content:messages.content}).from(messages)
-      .where(and(eq(messages.sessionId, id), eq(messages.role, 'user'))).orderBy(messages.ordinal);
-    requested = firstPromptTitle(prompts);
-    if (!requested && !session.title.startsWith(provisional(id))) requested = provisional(id);
-  }
+  const requested = agentTaskTitle(metadata.title, metadata.summary);
   const summary = metadata.summary?.trim().slice(0,4000);
   if (!requested && !summary) return session;
 

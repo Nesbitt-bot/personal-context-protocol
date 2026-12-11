@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { deviceLogin } from '../lib/device-login.mjs';
 import { load, call, locked, VERSION, CAPABILITIES, atomic } from '../lib/instance.mjs';
 import { checkInWithRotation } from '../lib/rotation.mjs';
-const {values:v,positionals} = parseArgs({allowPositionals:true,options:{base:{type:'string'},config:{type:'string'},file:{type:'string'},'native-id':{type:'string'},session:{type:'string'},output:{type:'string'},'no-browser':{type:'boolean'}}});
+const {values:v,positionals} = parseArgs({allowPositionals:true,options:{base:{type:'string'},config:{type:'string'},file:{type:'string'},title:{type:'string'},'native-id':{type:'string'},session:{type:'string'},output:{type:'string'},'no-browser':{type:'boolean'}}});
 const file=v.config || join(homedir(),'.config/pcp/helper.json');
 const command=positionals[0];
 async function main() {
@@ -31,7 +31,7 @@ async function main() {
     const text=await readFile(v.file,'utf8'),messages=JSON.parse(text);
     if(!Array.isArray(messages)||!messages.length||messages.length>20000)throw Error('EXPECTED_MESSAGE_ARRAY');
     const fingerprint=createHash('sha256').update(text).digest('hex');
-    const base={fingerprint,...(checked.session_id?{session_id:checked.session_id}:{native_id:v['native-id']})};
+    const base={fingerprint,title:v.title,...(checked.session_id?{session_id:checked.session_id}:{native_id:v['native-id']})};
     for(let i=0;i<messages.length;i+=100) {
       await call(cfg,'sync',{...base,messages:messages.slice(i,i+100)});
       console.info(`Transcript upload: ${Math.min(i+100,messages.length)}/${messages.length} messages acknowledged.`);

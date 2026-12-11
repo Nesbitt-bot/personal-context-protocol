@@ -22,6 +22,12 @@ export async function instanceHook(payload) {
   config.instanceId=settings?.instance_id;config.deviceId=settings?.device_id;
   if(settings?.config?.sync_enabled || payload.hook_event_name==='SessionEnd') {
     const state=await runLifecycle(config,{...payload,transcript_path:transcriptPath});
+    if(state?.needsTitle && payload.hook_event_name==='UserPromptSubmit') {
+      const cli=fileURLToPath(new URL('../bin/pcp-title.mjs',import.meta.url));
+      const quote=s=>`'${s.replaceAll("'","'\\''")}'`;
+      const additionalContext=`<pcp_context>Before starting the work, name this PCP task yourself. Run node ${quote(cli)} ${quote(payload.session_id)} 'Short action and target'. Replace the example with a concise description of the actual work, e.g. 'Fix model labels on synced Codex replies'. Never copy the prompt, include secrets, or delegate naming.</pcp_context>`;
+      process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:payload.hook_event_name,additionalContext}})+'\n');
+    }
     if(state?.status==='active' && ['SessionStart','UserPromptSubmit'].includes(payload.hook_event_name)) {
       try {
         const output=hookContext(payload.hook_event_name,payload.session_id,await refreshContext(config,payload.session_id));

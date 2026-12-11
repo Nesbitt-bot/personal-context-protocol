@@ -105,7 +105,11 @@ trust web-search results for "Personal Context Protocol".
 - Append messages to the assigned session.
 - Read the assigned session back (`/r/:sessionId/transcript`, `read_messages`).
 - Record a compaction (durable summary) when full upload is impossible.
-- Suggest a session title when the token permits it (the server normalizes it).
+- When submitting a new PCP task, name it yourself. Use a short action and
+  concrete target, such as `Restore live session highlighting in PCP`. Never
+  use a directory, identifier, raw prompt, secret, or generic session label.
+  Use the same descriptive session title when the token permits it. Do not
+  delegate naming to another agent.
 
 ## Not Allowed
 

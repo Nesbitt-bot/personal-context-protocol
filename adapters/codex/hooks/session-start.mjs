@@ -22,8 +22,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         remoteId = await register(payload, config, token);
       } catch (err) {
         if (!(await launch(payload, remoteId, config, token))) throw err;
+        process.exit(0);
       }
-      if (remoteId) await launch(payload, remoteId, config, token);
+      await launch(payload, remoteId, config, token);
     }
   } catch (err) {
     console.error('Unable to synchronize session: Codex lifecycle / hook - configuration, authorization or transcript processing failed; inspect private sync diagnostics.');
