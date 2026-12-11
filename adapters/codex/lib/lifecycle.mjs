@@ -23,7 +23,7 @@ export async function metadata(cfg,hook) {
 
 /** Persist the run before network I/O: retries keep their identity. A new actual
  * session after a completed end gets a new run; Stop and compaction keep it. */
-export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWriter=writerIsLive}={}) {
+export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWriter=writerIsLive,git}={}) {
   const id=hook.session_id;if(!validId(id))throw Error('INVALID_SESSION_ID');
   return locked(join(cfg.stateDir,'lifecycle',`${id}.lock`),async()=>{
     const file=lifecycleFile(cfg,id);
@@ -40,7 +40,7 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
     if(owner && state.owner && owner.fd!==state.owner.fd && await confirmWriter(state.owner))throw Error('LOCAL_SESSION_ALREADY_ACTIVE');
     if(owner)state.owner=owner;
     if(starting && !state.remoteId){
-      state.projectKey ??= await repositoryKey(hook.cwd);
+      state.projectKey ??= await repositoryKey(hook.cwd,git);
       const parent=hook.parent_session_id || hook.parent_thread_id;
       if(validId(parent) && parent!==id)state.parentNativeId=parent;
     }
