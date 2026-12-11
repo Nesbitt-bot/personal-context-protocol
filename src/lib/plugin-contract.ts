@@ -16,10 +16,21 @@ export type PluginConfig = z.infer<typeof pluginConfigSchema>;
 export function normalizePluginConfig(config: PluginConfig): PluginConfig {
   return { ...config, model: null, reasoning_effort: null };
 }
+export function comparePluginVersions(left: string, right: string): number {
+  const a = left.split('.').map(Number), b = right.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
+  }
+  return 0;
+}
+const versionPattern = /^\d+\.\d+\.\d+$/;
+export function isPluginOutdated(installed: unknown, available: string): boolean {
+  return typeof installed === 'string' && versionPattern.test(installed) && comparePluginVersions(installed, available) < 0;
+}
 export const diagnosticCodes = ['CONFIG_APPLIED', 'CONFIG_FAILED', 'SYNC_CONFIRMED', 'SYNC_FAILED', 'SOURCE_CHANGED', 'HANDOFF_UNVERIFIED', 'UPDATE_AVAILABLE', 'LOCAL_DRIFT'] as const;
 export const pluginReportSchema = z.object({
   protocol: z.literal(1),
-  plugin_version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  plugin_version: z.string().max(64).regex(versionPattern),
   agent_version: z.string().max(80),
   platform: z.enum(['linux', 'darwin', 'win32']),
   capabilities: z.array(z.enum(['settings.pull.v1', 'session.merge.v1', 'sync.receipt.v1', 'diagnostics.codes.v1'])).max(4),

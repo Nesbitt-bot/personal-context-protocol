@@ -56,6 +56,17 @@ endpoints continue to operate on the legacy device slot.
   and moves across categories or parent tasks.
 - `task.updated` covers deadlines, importance, stage, descriptions, expected
   turns, and projects. One update groups the names of the changed fields.
+- `plugin.outdated` (Plugin update available) is opt-in per Bark device. The
+  first outdated check-in with subscribers queues one event per instance and
+  advertised plugin release, shared by the owner's subscribed devices. Each
+  attempt rechecks ownership, credential validity, subscription and version.
+  Upgrades and superseded releases suppress pending pushes.
+
+`POST /api/v1/plugin/check-in` returns `release.update_available` for a reported
+plugin or helper version below the server's advertised release. The signed-in
+`GET /api/v1/plugin-instances` snapshot computes `outdated` from the last report
+even while offline. Expired, revoked, manual and unreported connections do not
+show an update. Publishing a tag alone does not change the advertised version.
 
 `GET /api/v1/notifications/history` returns `{ history, next_cursor }`. Pass
 `group_by=event` for one record per event with its device attempts nested inside.

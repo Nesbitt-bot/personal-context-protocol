@@ -6,7 +6,7 @@ import { db } from '@/lib/db';
 import { pluginInstances, events, sessions } from '@/lib/schema';
 import { authenticateUi, authErrorResponse } from '@/lib/ui-auth';
 import { instanceTokenHash, pluginError } from '@/lib/plugin-auth';
-import { normalizePluginConfig, pluginConfigSchema, releaseInfo } from '@/lib/plugin-contract';
+import { isPluginOutdated, normalizePluginConfig, pluginConfigSchema, releaseInfo } from '@/lib/plugin-contract';
 import { createId } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,15 @@ export async function GET(request: NextRequest) {
     expires_at: pluginInstances.credentialExpiresAt, last_confirmed_sync_at: pluginInstances.lastConfirmedSyncAt,
     report: pluginInstances.report, last_seen_at: pluginInstances.lastSeenAt, revoked: pluginInstances.revoked,
   }).from(pluginInstances).where(eq(pluginInstances.ownerUserId, auth.userId)).orderBy(sql`${pluginInstances.lastSeenAt} DESC NULLS LAST`, desc(pluginInstances.createdAt), desc(pluginInstances.id));
-  return NextResponse.json({ instances: rows.map(row => ({ ...row, desired_config: normalizePluginConfig(pluginConfigSchema.parse(row.desired_config)) })), release: releaseInfo() }, { headers: { 'Cache-Control': 'private, no-store' } });
+  const release = releaseInfo();
+  return NextResponse.json({ instances: rows.map(row => {
+    const report = row.report as { plugin_version?: string };
+    return { ...row,
+      outdated: row.client_type !== 'manual' && !row.revoked && !!row.expires_at && row.expires_at.getTime() > Date.now()
+        && isPluginOutdated(report?.plugin_version, release.version),
+      desired_config: normalizePluginConfig(pluginConfigSchema.parse(row.desired_config))
+    };
+  }), release }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 export async function POST(request: NextRequest) {
   const auth = await authenticateUi(request);

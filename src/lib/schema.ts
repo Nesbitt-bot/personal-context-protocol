@@ -590,6 +590,11 @@ export const pluginInstances = pgTable('plugin_instances', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ ownerIdx: index('plugin_instances_owner_idx').on(t.ownerUserId) }));
 
+export const pluginUpdateNotifications = pgTable('plugin_update_notifications', {
+  instanceId: text('instance_id').notNull().references(() => pluginInstances.id, { onDelete: 'cascade' }),
+  releaseVersion: text('release_version').notNull(),
+}, t => ({ pk: primaryKey({ columns: [t.instanceId, t.releaseVersion] }) }));
+
 // Short-lived, single-use device binding requests. The code may appear in a
 // browser URL fragment, but only its hash is stored and it never grants API
 // access. Approval activates only the separate locally generated credential.

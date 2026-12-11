@@ -290,6 +290,13 @@ Clears stored plugin model and reasoning defaults. The MVP leaves these values
 unknown so PCP cannot overwrite a local Codex profile or session with an incorrect
 model policy.
 
+### 037_plugin_outdated_notifications
+
+Both bootstrap paths create `plugin_update_notifications` once. The composite
+key `(instance_id, release_version)` prevents repeat alerts across restarts or
+rollbacks. The claim and all subscribed deliveries commit together. Existing
+reports, credentials and subscriptions are unchanged.
+
 ## 035–036: writer lifecycle and task context
 
 `035_session_writer_locks.sql` adds writer leases, retired runs, generated metadata

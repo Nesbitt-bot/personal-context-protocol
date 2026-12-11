@@ -5,6 +5,7 @@ export const notificationEvents = [
   ['task.renamed', 'Task renamed'],
   ['task.updated', 'Task details updated'],
   ['task.moved', 'Task moved'],
+  ['plugin.outdated', 'Plugin update available'],
 ] as const;
 
 export type NotificationEvent = (typeof notificationEvents)[number][0];

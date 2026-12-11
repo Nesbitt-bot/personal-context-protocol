@@ -619,6 +619,8 @@ async function main() {
       if (!writerLocksInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/035_session_writer_locks.sql'), 'utf8'));
       const [contextInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '036_task_context'`;
       if (!contextInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/036_task_context.sql'), 'utf8'));
+      const [pluginUpdatesInstalled] = await tx`SELECT 1 FROM schema_migrations WHERE version = '037_plugin_outdated_notifications'`;
+      if (!pluginUpdatesInstalled) await tx.unsafe(await readFile(join(__dirname, '../drizzle/037_plugin_outdated_notifications.sql'), 'utf8'));
     });
 
     await sql`

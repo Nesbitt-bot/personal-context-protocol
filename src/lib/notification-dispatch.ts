@@ -4,6 +4,7 @@ import { decryptBarkKey, sendBark } from './bark';
 import { visibleTasksFilter } from './board-access';
 import { visibleSessionsFilter } from './session-access';
 import { sessions, tasks } from './schema';
+import { isPluginOutdated, releaseInfo } from './plugin-contract';
 import { LEASE_MS } from './presence';
 import { notificationEvents, type NotificationDeliveryStatus } from './notification-types';
 
@@ -43,6 +44,26 @@ export async function expireSessionConnections() {
   });
 }
 
+async function deliveryBody(delivery: Delivery, isAdmin: boolean) {
+  if (delivery.kind === 'plugin.outdated') {
+    const release = releaseInfo();
+    if (delivery.fields[0] !== release.version) return null;
+    const [plugin] = await db.execute<{ label: string; device_id: string; installed: string }>(sql`
+      SELECT label, device_id, report->>'plugin_version' AS installed FROM plugin_instances
+      WHERE id = ${delivery.object_id} AND owner_user_id = ${delivery.user_id}
+        AND NOT revoked AND credential_expires_at > now() AND client_type <> 'manual'`);
+    if (!plugin || !isPluginOutdated(plugin.installed, release.version)) return null;
+    return `${plugin.label} (${plugin.device_id})\nInstalled: ${plugin.installed} · Available: ${release.version}\n${release.url}`;
+  }
+  const actor = { kind: 'user' as const, userId: delivery.user_id, displayName: '', isAdmin };
+  const [object] = delivery.kind.startsWith('task.')
+    ? await db.select({ title: tasks.title }).from(tasks).where(and(eq(tasks.id, delivery.object_id), visibleTasksFilter(actor)))
+    : await db.select({ title: sessions.title }).from(sessions).where(and(eq(sessions.id, delivery.object_id), visibleSessionsFilter(actor)));
+  if (!object) return null;
+  const fields = delivery.fields.length ? `\nChanged: ${delivery.fields.join(', ')}` : '';
+  return `${object.title.slice(0, 140)}${fields}`;
+}
+
 export async function dispatchNotifications(
   send: (key: string, title: string, body: string) => ReturnType<typeof sendBark> = sendBark,
 ) {
@@ -65,19 +86,16 @@ export async function dispatchNotifications(
     let status: NotificationDeliveryStatus = 'skipped';
     let title = label ?? delivery.kind;
     let body = '';
-    let detail = 'The subscription or the task/session was unavailable.';
+    let detail = delivery.kind === 'plugin.outdated' ? 'The subscription or plugin update no longer applies.'
+      : 'The subscription or the task/session was unavailable.';
     if (recipient && label) {
-      const actor = { kind: 'user' as const, userId: delivery.user_id, displayName: '', isAdmin: recipient.is_admin };
-      const [object] = delivery.kind.startsWith('task.')
-        ? await db.select({ title: tasks.title }).from(tasks).where(and(eq(tasks.id, delivery.object_id), visibleTasksFilter(actor)))
-        : await db.select({ title: sessions.title }).from(sessions).where(and(eq(sessions.id, delivery.object_id), visibleSessionsFilter(actor)));
-      if (object) {
+      const message = await deliveryBody(delivery, recipient.is_admin);
+      if (message !== null) {
         let key: string | undefined;
         try { key = decryptBarkKey(recipient.bark_key, delivery.user_id); } catch { /* Re-enter the key after rotating the instance secret. */ }
         if (key) {
-          const fields = delivery.fields.length ? `\nChanged: ${delivery.fields.join(', ')}` : '';
           title = `PCP · ${label}`;
-          body = `${object.title.slice(0, 140)}${fields}`;
+          body = message;
           const result = await send(key, title, body);
           status = result === 'sent' ? 'sent' : result === 'retry' && delivery.attempts < 5 ? 'retrying' : 'failed';
           detail = result === 'sent' ? 'Bark accepted the notification.' : result === 'rejected'

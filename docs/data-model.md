@@ -397,6 +397,10 @@ before retrieving a title for delivery. `notification_completions` deduplicates
 stable provider turn IDs per session and reporter. `session_presence.activity`
 tracks local work or idle state, and `expired_at` records a handled expiry.
 
+Migration 037 adds `plugin_update_notifications`. Its primary key pairs the
+instance ID with the release version. A claim survives delivery and retries,
+and is removed when its plugin instance is deleted.
+
 ### schema_migrations
 
 Track applied migrations.
