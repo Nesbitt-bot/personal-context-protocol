@@ -7,7 +7,7 @@ import type { PluginConfig } from '@/lib/plugin-contract';
 
 type Instance = { id: string; label: string; device_id: string; revision: number; revoked: boolean;
   client_type: string; purpose: string; session_id: string | null; expires_at: string | null;
-  desired_config: PluginConfig; last_seen_at: string | null; last_confirmed_sync_at: string | null;
+  desired_config: PluginConfig; last_seen_at: string | null; last_confirmed_sync_at: string | null; outdated: boolean;
   report: { plugin_version?: string; agent_version?: string; sync_pending?: number } };
 type Session = { id: string; title: string };
 const initial: PluginConfig = { schema_version: 1, model: null, reasoning_effort: null, sync_enabled: true, poll_seconds: 30 };
@@ -78,6 +78,10 @@ export function PluginInstances() {
         {row.id===highlight&&<p>Just added</p>}
         <div className="flex justify-between gap-2"><strong>{row.label}</strong><span>{row.revoked?'Disconnected':expired?'Expired':stale?'Offline / not yet seen':'Connected'}</span></div>
         <p className="text-sm">{row.client_type} · {row.report.plugin_version || 'Version not reported'} · {row.device_id}</p>
+        {row.outdated && release && <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">Outdated</span>
+          <a className="underline" href={release.url}>Download {release.version}</a>
+        </div>}
         <p className="text-sm">Access: {row.purpose==='resume'?'Read selected transcript':'Upload transcripts'} · {row.session_id ? sessions.find(s=>s.id===row.session_id)?.title || row.session_id : 'Sessions registered by this connection and explicitly authorized continuations'}</p>
         <p className="text-sm">Last contact: {when(row.last_seen_at)} · Last confirmed sync: {when(row.last_confirmed_sync_at)}</p>
         <p className="text-sm">Expires: {when(row.expires_at)} · Pending sync failures: {row.report.sync_pending ?? 0}</p>
