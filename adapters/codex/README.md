@@ -14,12 +14,14 @@ reuses the external key rather than creating a second task.
 
 ## Live presence
 
-SessionStart on Linux starts a 20-second heartbeat tied to an open file descriptor
+SessionStart on Linux starts a 5-second presence heartbeat tied to an open file descriptor
 for that exact thread in the Codex host process. It cannot keep a crashed thread
 alive just because the editor is still running. SessionEnd closes the lease.
 Without a verifiable thread owner, the reporter does not claim a green light.
-The dashboard expires leases after 65 seconds and polls every 10 seconds. Clean
-exits and records that never participated are neutral. Mixed task subtrees show a green light on a red background. The dashboard
+The board and dashboard poll every 5 seconds. Idle and closed sessions stop
+flashing. The bound watcher checks recent turn markers to recover a missed Stop
+and closes the presence lease when the writer disappears. If the watcher itself
+disappears, the server expires the lease after 65 seconds. The dashboard
 does not use message age to infer liveness. Without a matching OpenCode session-manager
 push receipt, a registered session is not verified in sync and stays red.
 

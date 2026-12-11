@@ -8,6 +8,7 @@ import { VERSION, CAPABILITIES, observations, call, json, diagnostic, locked } f
 import { applyConfig } from './config.mjs';
 import { runLifecycle, heartbeatLifecycles } from './lifecycle.mjs';
 import { refreshAllActivity } from './bound-presence.mjs';
+import { PRESENCE_INTERVAL_MS } from './local-activity.mjs';
 import { checkInWithRotation } from './rotation.mjs';
 const exec = promisify(execFile);
 
@@ -52,7 +53,9 @@ export async function cycle(cfg, request = fetch) {
 }
 export async function watch(cfg) {
   await locked(join(cfg.stateDir, 'watch.lock'), async () => {
-    const heartbeat = setInterval(() => { void Promise.allSettled([refreshAllActivity(cfg),heartbeatLifecycles(cfg)]); }, 20_000);
+    const presence = setInterval(() => { void refreshAllActivity(cfg).catch(() => {}); }, PRESENCE_INTERVAL_MS);
+    presence.unref();
+    const heartbeat = setInterval(() => { void heartbeatLifecycles(cfg).catch(() => {}); }, 20_000);
     heartbeat.unref();
     let interval = 30;
     try {
@@ -67,6 +70,7 @@ export async function watch(cfg) {
         await sleep(interval * 1000 + Math.floor(Math.random() * 3000));
       }
     } finally {
+      clearInterval(presence);
       clearInterval(heartbeat);
     }
   });

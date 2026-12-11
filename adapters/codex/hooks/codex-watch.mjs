@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { complete, indexEntries, reporter, settings, syncState } from './presence.mjs';
 
 import { register } from './registration.mjs';
-import { completedTurn, findThreadWriter } from '../lib/local-activity.mjs';
+import { completedTurn, findThreadWriter, PRESENCE_INTERVAL_MS } from '../lib/local-activity.mjs';
 
 const dir = join(homedir(), '.local/state/pcp/codex-presence');
 function marker(id) {
@@ -62,7 +62,7 @@ async function watch([id, remoteId, run, fd, path, cwd]) {
     if (!remoteId) {
       remoteId = await register({ session_id: id, cwd }, config, token).catch(() => '');
       if (!remoteId) {
-        await sleep(20_000);
+        await sleep(PRESENCE_INTERVAL_MS);
         continue;
       }
     }
@@ -75,8 +75,9 @@ async function watch([id, remoteId, run, fd, path, cwd]) {
     const activity = await readFile(`${marker(id)}.activity`, 'utf8').catch(() => '');
     const status = await report(state, ['working', 'idle'].includes(activity) ? activity : undefined).catch(() => 0);
     if ([401, 403, 404, 405, 409].includes(status)) break;
-    await sleep(20_000);
+    await sleep(PRESENCE_INTERVAL_MS);
   }
+  if ((await readFile(marker(id), 'utf8').catch(() => '')) === run) await report('closed').catch(() => {});
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await watch(process.argv.slice(2));

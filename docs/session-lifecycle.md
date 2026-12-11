@@ -6,7 +6,7 @@ its authorization model and the remaining design work.
 
 ## Enable it
 
-1. Upgrade the server and install Codex plugin 0.4.6. Restart Codex to load its
+1. Upgrade the server and install Codex plugin 0.4.7. Restart Codex to load its
    hooks. Connect the plugin in Settings with transcript synchronization enabled.
 2. In Projects, link the session to the intended child task once. Existing
    session-to-task links survive subsequent starts, renames and uploads. A new

@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, readdir, unlink } from 'node:fs/promises';
+import { readFile, readdir, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomic, call, json, locked } from './instance.mjs';
-import { completedTurn, findThreadWriter, writerIsLive } from './local-activity.mjs';
+import { completedTurn, currentActivity, findThreadWriter, writerIsLive } from './local-activity.mjs';
 
 const lifecycleEvents = new Set(['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd']);
 const validId = id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || '');
@@ -14,7 +14,10 @@ export async function trackActivity(cfg, hook, transcriptPath) {
   const previous = await json(path, null);
   const closing = hook.hook_event_name === 'SessionEnd';
   const owner = closing ? previous?.owner : await findThreadWriter(id) ?? previous?.owner;
-  const newRun = !previous || previous.closed || hook.hook_event_name === 'SessionStart';
+  const prompt = hook.hook_event_name === 'UserPromptSubmit';
+  const ack = prompt && await json(join(cfg.stateDir, 'activity-acks', `${id}.json`), null);
+  const newRun = !previous || previous.closed || hook.hook_event_name === 'SessionStart' ||
+    (prompt && (owner?.fd !== previous.owner?.fd || (ack?.ended && ack.run === previous.run)));
   const run = newRun ? randomUUID() : previous.run;
   const completion = await completedTurn(hook, transcriptPath).catch(() => undefined);
   if (completion) {
@@ -22,8 +25,8 @@ export async function trackActivity(cfg, hook, transcriptPath) {
     await atomic(join(cfg.stateDir, 'completions', id, `${digest}.json`), JSON.stringify(completion));
   }
   if (!owner && !completion) return;
-  await atomic(path, JSON.stringify({ owner, run, closed: closing,
-    activity: hook.hook_event_name === 'UserPromptSubmit' ? 'working' : 'idle',
+  await atomic(path, JSON.stringify({ owner, run, closed: closing, changedAt: Date.now(),
+    activity: prompt ? 'working' : 'idle',
   }));
 }
 
@@ -41,23 +44,24 @@ export async function refreshActivity(cfg, id, settings, request = fetch, depend
     const names = (await readdir(completionDir).catch(() => [])).filter(name => /^[a-f0-9]{64}\.json$/.test(name)).slice(0, 32);
     const completions = await Promise.all(names.map(name => json(join(completionDir, name))));
     let lease, sourceFingerprint;
-    if (activity.closed && acknowledged && !previous.ended) {
+    const live = !activity.closed && !(acknowledged && previous.ended) && await confirmWriter(activity.owner);
+    if (!live && acknowledged && !previous.ended) {
       lease = { run: activity.run, start: false, state: 'closed' };
-    } else if (!activity.closed && !((acknowledged && previous.ended)) && await confirmWriter(activity.owner)) {
+    } else if (live) {
+      const hook = await json(join(cfg.stateDir, 'sessions', `${id}.json`), null);
+      const changedAt = activity.changedAt ?? (await stat(path)).mtimeMs;
+      const status = await currentActivity(hook?.transcript_path, activity.activity, changedAt);
       const receipt = await json(join(cfg.stateDir, 'receipts', `${id}.json`), null);
-      if (receipt?.baseUrl === cfg.baseUrl && receipt.instance_id === settings.instance_id) {
-        const hook = await json(join(cfg.stateDir, 'sessions', `${id}.json`), null);
-        if (hook) {
-          const bytes = await readFile(hook.transcript_path).catch(() => null);
-          if (bytes && createHash('sha256').update(bytes).digest('hex') === receipt.fingerprint) sourceFingerprint = receipt.fingerprint;
-        }
+      if (hook && receipt?.baseUrl === cfg.baseUrl && receipt.instance_id === settings.instance_id) {
+        const bytes = await readFile(hook.transcript_path).catch(() => null);
+        if (bytes && createHash('sha256').update(bytes).digest('hex') === receipt.fingerprint) sourceFingerprint = receipt.fingerprint;
       }
-      lease = { run: activity.run, start: !acknowledged, state: sourceFingerprint ? 'synced' : 'unsynced', activity: activity.activity };
+      lease = { run: activity.run, start: !acknowledged, state: sourceFingerprint ? 'synced' : 'unsynced', activity: status };
     }
     if (!lease && !completions.length) return;
     const result = await call(cfg, 'presence', { native_id: id, lease, completions, source_fingerprint: sourceFingerprint }, request, 4500);
     if (lease) await atomic(sentPath, JSON.stringify({ run: activity.run, baseUrl: cfg.baseUrl, instanceId: settings.instance_id,
-      ended: !result.lease_accepted || activity.closed,
+      ended: !result.lease_accepted || lease.state === 'closed',
     }));
     await Promise.all(names.map(name => unlink(join(completionDir, name)).catch(() => {})));
   });

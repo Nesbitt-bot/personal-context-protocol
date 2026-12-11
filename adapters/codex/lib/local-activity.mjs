@@ -20,12 +20,26 @@ export async function writerIsLive(owner) {
 }
 
 const turnId = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value) ? value : undefined;
+export const PRESENCE_INTERVAL_MS = 5_000;
+
 export async function completedTurn(hook, file) {
   if (hook.hook_event_name !== 'Stop') return;
   const supplied = turnId(hook.turn_id);
   if (supplied || !file) return supplied;
-  // Some Codex releases omit turn_id from Stop. Read just the rollout tail
-  // for the latest turn marker, and never send its contents.
+  const marker = await latestTurnMarker(file);
+  return marker?.type === 'turn_aborted' ? undefined : turnId(marker?.turn_id);
+}
+
+// A thread writer can remain open after a turn completes, even when Stop was missed.
+export async function currentActivity(file, activity, changedAt) {
+  if (!file) return activity;
+  const marker = await latestTurnMarker(file).catch(() => null);
+  if (!marker || !Number.isFinite(marker.at) || marker.at < changedAt) return activity;
+  return marker.type.endsWith('_started') ? 'working' : 'idle';
+}
+
+// Read just the rollout tail for the latest turn marker; never publish its contents.
+async function latestTurnMarker(file) {
   const input = await open(file, 'r');
   try {
     const size = (await input.stat()).size;
@@ -35,9 +49,8 @@ export async function completedTurn(hook, file) {
       let event;
       try { event = JSON.parse(line); } catch { continue; }
       if (event.type !== 'event_msg') continue;
-      if (event.payload?.type === 'turn_aborted') return;
-      if (['task_complete', 'task_started', 'turn_completed', 'turn_started'].includes(event.payload?.type)) {
-        return turnId(event.payload.turn_id);
+      if (['task_complete', 'task_started', 'turn_completed', 'turn_started', 'turn_aborted'].includes(event.payload?.type)) {
+        return { type: event.payload.type, turn_id: event.payload.turn_id, at: Date.parse(event.timestamp) };
       }
     }
   } finally {

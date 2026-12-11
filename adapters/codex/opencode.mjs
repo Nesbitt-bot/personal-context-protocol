@@ -2,6 +2,7 @@
  * identity and state with PCP, never transcript contents or the local index. */
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
+import { PRESENCE_INTERVAL_MS } from './lib/local-activity.mjs';
 import { indexEntries, settings, syncState, importedRevision, reporter } from './hooks/presence.mjs';
 
 export const PcpPresence = async ({ client, directory }, deps = {}) => {
@@ -83,7 +84,7 @@ export const PcpPresence = async ({ client, directory }, deps = {}) => {
         ticking = false;
       });
     }
-  }, 20_000);
+  }, PRESENCE_INTERVAL_MS);
   timer.unref?.();
   async function dispose() {
     disposed = true;
