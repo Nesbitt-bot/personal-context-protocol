@@ -153,7 +153,9 @@ describe.skipIf(!enabled)('session lifecycle and task context (PostgreSQL)',()=>
     expect(JSON.stringify(manifest)).not.toContain('topic_id');
     const first=await (await history.GET(req(undefined,readToken,'GET','?limit=1'),{params:{id:'sib'}})).json();
     expect(first.messages[0].content).toBe('Use lease before writing');expect(first.next_after).toBe(1);
-    const second=await (await history.GET(req(undefined,readToken,'GET',`?after=1&snapshot=${first.snapshot}`),{params:{id:'sib'}})).json();expect(second.messages).toHaveLength(1);
+    await raw`DELETE FROM messages WHERE id='s2'`;
+    const second=await (await history.GET(req(undefined,readToken,'GET',`?after=1&snapshot=${first.snapshot}`),{params:{id:'sib'}})).json();
+    expect(second.messages[0].content).toBe('Keep reads separate');
     expect((await history.GET(req(undefined,readToken,'GET'),{params:{id:'foreign_source'}})).status).toBe(404);
   });
   it('refresh sees edited goals; reparent, policy revoke and grant expiry invalidate reads',async()=>{
@@ -177,5 +179,29 @@ describe.skipIf(!enabled)('session lifecycle and task context (PostgreSQL)',()=>
     expect((await lifecycle.POST(req({native_id:native,run_id:run,action:'end'}))).status).toBe(200);
     expect((await start()).status).toBe(409);
     expect((await sync.POST(req({native_id:native,messages:[],fingerprint:'a'.repeat(64)}))).status).toBe(409);
+  });
+  it('resolves a repository before creation, reopens within policy and inherits a published brief',async()=>{
+    const project_key='git:github.com/owner/pcp';
+    const params={params:{id:'parent'}};
+    await raw`UPDATE tasks SET completed=true,completed_at=now() WHERE id IN ('parent','sibling','foreign')`;
+    await raw`INSERT INTO sessions(id,task_id,owner_user_id,title) VALUES ('parent_s','parent','u1','Parent source')`;
+    await raw`INSERT INTO messages(id,session_id,ordinal,role,content,observed_at) VALUES ('ref','parent_s',1,'user','Goal',now())`;
+    const brief=await import('../src/app/api/v1/tasks/[id]/brief/route');
+    const data={revision:0,goal:'Preserve context',constraints:'Read only',acceptance:'Verified',sources:['ref']};
+    expect((await brief.PUT(req({...data,sources:['s1']},browser,'PUT'),params)).status).toBe(404);
+    expect((await brief.PUT(req(data,browser,'PUT'),params)).status).toBe(200);
+    expect((await brief.PUT(req(data,browser,'PUT'),params)).status).toBe(409);
+    expect((await policy.PUT(req({enabled:true,revision:2,instance_ids:['pin_life'],launch_key:project_key},browser,'PUT'),params)).status).toBe(200);
+    const identity={native_id:randomUUID(),run_id:randomUUID()};
+    const child=await lifecycle.POST(req({...identity,action:'start',project_key,title:'Fix PCP notifications'}));
+    expect(child.status).toBe(200);
+    const id=(await child.json()).task_id;
+    expect((await raw`SELECT parent_id FROM tasks WHERE id=${id}`)[0].parent_id).toBe('parent');
+    expect(await raw`SELECT id FROM tasks WHERE completed AND id IN ('parent','sibling','foreign')`).toEqual([{id:'foreign'}]);
+    const grant=(await (await grants.POST(req(identity))).json()).access_token;
+    const manifest=await (await context.GET(req(undefined,grant,'GET'))).json();
+    expect(manifest.briefs[0].publication.sources[0].message_id).toBe('ref');
+    const nested=await lifecycle.POST(req({native_id:randomUUID(),run_id:randomUUID(),action:'start',title:'Verify inherited delivery',project_key,parent_native_id:identity.native_id}));
+    expect((await raw`SELECT parent_id FROM tasks WHERE id=${(await nested.json()).task_id}`)[0].parent_id).toBe(id);
   });
 });

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtemp,mkdir,writeFile,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -40,10 +41,14 @@ test('waits for the native thread title without publishing a prompt or directory
 });
 test('the submitting agent can supply a missing title directly',async()=>{
   const {cfg,hook,request,calls}=await fixture();
-  assert.ok((await runLifecycle(cfg,hook,request)).needsTitle);
+  const cwd=await mkdtemp(join(tmpdir(),'launch-repo-'));
+  execFileSync('git',['init','-q',cwd]);
+  execFileSync('git',['-C',cwd,'remote','add','origin','https://private@example.test/Owner/PCP.git']);
+  assert.ok((await runLifecycle(cfg,{...hook,cwd},request)).needsTitle);
   await runLifecycle(cfg,{...hook,task_title:'Fix duplicate PCP session names'},request);
   await runLifecycle(cfg,hook,request);
   assert.deepEqual(calls.map(c=>c.body.title),['Fix duplicate PCP session names','Fix duplicate PCP session names']);
+  assert.equal(calls[0].body.project_key,'git:example.test/owner/pcp');
 });
 test('records the actual assistant model per turn without changing message IDs',()=>{
   const meta={type:'session_meta',payload:{id}};

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildForest } from '../src/components/tasks/board/forest';
+import { buildForest, splitBranches } from '../src/components/tasks/board/forest';
 import type { TaskItem } from '../src/lib/task-types';
 
 function task(id: string, parent_id: string | null, last_activity_at: string): TaskItem {
@@ -29,6 +29,13 @@ function task(id: string, parent_id: string | null, last_activity_at: string): T
 }
 
 describe('projects task forest', () => {
+  it('keeps mixed branches intact and orders open siblings first',()=>{
+    const done=(id:string,parent:string|null)=>({...task(id,parent,''),completed:true});
+    const {activeForest,archivedForest}=splitBranches([done('root',null),done('closed','root'),task('open','root',''),done('archive',null)]);
+    expect(activeForest.roots.map(t=>t.id)).toEqual(['root']);
+    expect(activeForest.children.get('root')?.map(t=>t.id)).toEqual(['open','closed']);
+    expect(archivedForest.roots.map(t=>t.id)).toEqual(['archive']);
+  });
   it('keeps a recent active parent visible while its children stay available to collapse', () => {
     const forest = buildForest([
       task('child', 'parent', '2026-11-30T19:00:00Z'),
