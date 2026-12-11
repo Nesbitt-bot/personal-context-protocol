@@ -6,7 +6,7 @@
 for an existing session. Use a global or matching folder token with
 `create_sessions`. Send `reporter` (`codex` or `opencode`), a random UUID `run`,
 `start` (true for the first report of a new run), and `state` (`synced`,
-`unsynced`, or `closed`). The server timestamps arrival. Renew every 20 seconds;
+`unsynced`, or `closed`). The server timestamps arrival. Renew every 5 seconds;
 close on a normal exit. A heartbeat may include `activity` (`working` or
 `idle`) and a stable `completion_id` for a finished turn. A completion can
 also be posted with just `reporter` and `completion_id`. Success is 204.
@@ -21,10 +21,13 @@ The response contains `lease_accepted`, which is false for a superseded lease.
 Repeated completion IDs are recorded once per session and reporter.
 
 `GET /api/v1/presence` is an authenticated, non-cacheable UI snapshot. It maps
-visible session IDs to sync health (`live` or `problem`) and visible task IDs to
-fresh activity (`live` or absent). `sessionSeenAt` and `taskSeenAt` carry the
-latest non-closed heartbeat in milliseconds; `asOf` is the server clock for the
-snapshot. Fresh activity lasts 65 seconds. A closed or never-monitored session
+visible session IDs to activity and sync warnings (`live`, `problem` or absent)
+and visible task IDs to fresh activity (`live` or absent). `sessionSeenAt` and
+`taskSeenAt` carry the latest non-idle, non-closed heartbeat in milliseconds;
+`asOf` is the server clock for the snapshot. The UI polls every 5 seconds and
+refreshes on return to the tab. Idle reports maintain the connection but do
+not light a session, task or parent. Older reporters without an activity field
+use heartbeat freshness. The fallback lease is 65 seconds. A closed or never-monitored session
 is neutral in the activity lights. `connection` maps monitored sessions to
 `working`, `idle`, `connected`, `lost`, or `closed`. When several reporters
 cover a session, any fresh lease takes precedence over expired or closed leases.

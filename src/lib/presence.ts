@@ -1,4 +1,4 @@
-export const LEASE_MS = 65_000; // Three missed 20-second plugin heartbeats, plus jitter.
+export const LEASE_MS = 65_000; // Also supports older reporters sending every 20 seconds.
 export type Light = 'live' | 'problem';
 export type Connection = 'working' | 'idle' | 'connected' | 'lost' | 'closed';
 export type Lights = {
@@ -35,8 +35,12 @@ export function presenceLights(reports: Report[], parents: { id: string; parentI
       connectionSeen.set(row.id, seen);
     }
     if (row.state === 'closed') continue;
+    if (!fresh || row.state !== 'synced') result.sessions[row.id] = 'problem';
+    // Idle renews the connection, not the activity of this task or its ancestors.
+    // Legacy reporters without an activity field still use heartbeat freshness.
+    if (row.activity === 'idle') continue;
     result.sessionSeenAt[row.id] = Math.max(result.sessionSeenAt[row.id] ?? -Infinity, seen);
-    if (result.sessions[row.id] !== 'problem') result.sessions[row.id] = fresh && row.state === 'synced' ? 'live' : 'problem';
+    if (result.sessions[row.id] !== 'problem') result.sessions[row.id] = 'live';
     let task = row.taskId;
     while (task && parent.has(task) && (result.taskSeenAt[task] ?? -Infinity) < seen) {
       result.taskSeenAt[task] = seen;
