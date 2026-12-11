@@ -109,7 +109,7 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     expect((await instances.PATCH(req({id:instanceId,revision:1,config:legacyConfig},browser,'PATCH'))).status).toBe(409);
   });
   it('sync is idempotent, owner-bound and cannot hand off incomplete or edited records',async()=>{
-    const body={native_id:native,fingerprint,messages:[{external_id:'turn-one',role:'user',content:'hello',provider:'codex'}]};
+    const body={native_id:native,title:'Verify transcript replay',fingerprint,messages:[{external_id:'turn-one',role:'user',content:'hello',provider:'codex'}]};
     const [first,second]=await Promise.all([sync.POST(req(body,token)),sync.POST(req(body,token))]);expect(first.status).toBe(200);expect(second.status).toBe(200);
     const key=`fixture:codex:${native}`;
     const [owned]=await raw`SELECT id FROM sessions WHERE external_key=${key}`;
@@ -188,7 +188,7 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     const {POST:authorize}=await import('../src/app/api/v1/connections/authorize/route');
     const source=await pair('source');
     const destination=await pair('destination');
-    const body={native_id:native,fingerprint,messages:[{external_id:'canonical-one',role:'user',content:'canonical content'}]};
+    const body={native_id:native,title:'Check canonical identity',fingerprint,messages:[{external_id:'canonical-one',role:'user',content:'canonical content'}]};
     const first=await (await sync.POST(req(body,source.token))).json();
     const verified={...body,messages:[],expected_ids:['canonical-one'],expected_hash:createHash('sha256').update(JSON.stringify([['canonical-one','user','canonical content']])).digest('hex')};
     expect((await sync.POST(req(verified,source.token))).status).toBe(200);

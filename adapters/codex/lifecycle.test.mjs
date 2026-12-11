@@ -25,16 +25,40 @@ async function fixture(){
   }
   return {cfg,hook,calls,request,transcript};
 }
-test('start before transcript exists; retry keeps run; prompt supplies generated metadata',async()=>{
+test('waits for the native thread title without publishing a prompt or directory',async()=>{
   const {cfg,hook,request,calls,transcript}=await fixture();
   const first=await runLifecycle(cfg,hook,request),retry=await runLifecycle(cfg,hook,request);assert.equal(first.runId,retry.runId);
-  assert.equal(calls.length,2);assert.equal(calls[0].body.title,undefined);
+  assert.equal(calls.length,0);assert.equal(first.needsTitle,true);
+  await transcript();
+  await writeFile(join(cfg.codexHome,'session_index.jsonl'), JSON.stringify({id:'other',thread_name:'Name another task'}));
+  assert.ok((await runLifecycle(cfg,{...hook,hook_event_name:'UserPromptSubmit',prompt:'Never use this'},request)).needsTitle);
+  assert.equal(calls.length,0);
+  await writeFile(join(cfg.codexHome,'session_index.jsonl'), JSON.stringify({id,thread_name:'Repair PCP title allocation'}));
   await transcript();await runLifecycle(cfg,{...hook,hook_event_name:'UserPromptSubmit'},request);
-  assert.equal(calls[2].body.title,'Fix task names');
+  assert.equal(calls[0].body.title,'Repair PCP title allocation');
   assert.ok(calls.filter(c=>c.url.endsWith('/sync')).every(c=>c.body.run_id===first.runId));
+});
+test('the submitting agent can supply a missing title directly',async()=>{
+  const {cfg,hook,request,calls}=await fixture();
+  assert.ok((await runLifecycle(cfg,hook,request)).needsTitle);
+  await runLifecycle(cfg,{...hook,task_title:'Fix duplicate PCP session names'},request);
+  await runLifecycle(cfg,hook,request);
+  assert.deepEqual(calls.map(c=>c.body.title),['Fix duplicate PCP session names','Fix duplicate PCP session names']);
+});
+test('records the actual assistant model per turn without changing message IDs',()=>{
+  const meta={type:'session_meta',payload:{id}};
+  const turn=model=>({type:'turn_context',payload:{model}});
+  const message=(role,content,model)=>({type:'response_item',payload:{type:'message',role,content,model}});
+  const parse=rows=>parseTranscript(rows.map(r=>JSON.stringify(r)).join('\n'),id);
+  const rows=[meta,turn('gpt-6.3-astra'),message('user','Question'),message('assistant','First'),turn('gpt-6.2-sol'),message('assistant','Second'),message('assistant','Override','explicit-model'),turn(),message('assistant','No model')];
+  const result=parse(rows);
+  assert.equal(parse([meta,turn('older-model'),{type:'event_msg',payload:{type:'task_started'}},message('assistant','New turn')])[0].base_model,undefined);
+  assert.deepEqual(result.map(m=>m.base_model),[undefined,'gpt-6.3-astra','gpt-6.2-sol','explicit-model',undefined]);
+  assert.deepEqual(result.map(m=>m.external_id),parse(rows.filter(r=>r.type!=='turn_context')).map(m=>m.external_id));
 });
 test('Stop retains lease; SessionEnd verifies final bytes before releasing; ended sessions do not reacquire on poll',async()=>{
   const {cfg,hook,request,calls,transcript}=await fixture();await transcript();
+  hook.task_title='Verify writer lease release';
   const first=await runLifecycle(cfg,hook,request);
   await runLifecycle(cfg,{...hook,hook_event_name:'Stop'},request);
   assert.ok(!calls.some(c=>c.body.action==='end'));
@@ -45,6 +69,7 @@ test('Stop retains lease; SessionEnd verifies final bytes before releasing; ende
 });
 test('failed final upload retains closing state and retries without releasing or changing run',async()=>{
   const {cfg,hook,request,calls,transcript}=await fixture();await transcript();
+  hook.task_title='Retry failed transcript upload';
   const first=await runLifecycle(cfg,hook,request);
   await assert.rejects(()=>runLifecycle(cfg,{...hook,hook_event_name:'SessionEnd'},async(url,opts)=>url.endsWith('/sync')?Response.json({}, {status:503}):request(url,opts)));
   assert.equal(JSON.parse(await readFile(lifecycleFile(cfg,id))).status,'closing');assert.ok(!calls.some(c=>c.body.action==='end'));
@@ -53,6 +78,7 @@ test('failed final upload retains closing state and retries without releasing or
 });
 test('writer conflict stays blocked in background, separate read token stays out of hook output',async()=>{
   const {cfg,hook,request,calls}=await fixture();
+  hook.task_title='Prevent concurrent writes';
   await assert.rejects(()=>runLifecycle(cfg,hook,async()=>Response.json({code:'SESSION_LOCKED'},{status:409})));
   await runLifecycle(cfg,hook,request,{poll:true});assert.equal(calls.length,0);
   await runLifecycle(cfg,hook,request);
