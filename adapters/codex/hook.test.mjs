@@ -68,6 +68,43 @@ import { join } from 'node:path';
 import { atomic } from './lib/instance.mjs';
 import { refreshActivity, trackActivity } from './lib/bound-presence.mjs';
 
+test('presence follows completed, resumed and aborted turns even when hooks are missed, then closes a vanished writer', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'pcp-turn-presence-'));
+  const config = { ...cfg, stateDir, token: 'fixture' };
+  const id = event.session_id, file = join(stateDir, 'rollout.jsonl');
+  const calls = [];
+  let live = true;
+  const refresh = () => refreshActivity(config, id, { instance_id: 'test' }, async (_, opts) => {
+    calls.push(JSON.parse(opts.body).lease);
+    return Response.json({ lease_accepted: true });
+  }, { writerIsLive: () => live });
+  const marker = (type, at) => JSON.stringify({ type: 'event_msg', timestamp: new Date(at), payload: { type } });
+  try {
+    await atomic(join(stateDir, 'activity', `${id}.json`), JSON.stringify({ run: id, owner: {}, activity: 'working', changedAt: 2000 }));
+    await atomic(join(stateDir, 'sessions', `${id}.json`), JSON.stringify({ transcript_path: file }));
+    const rows = [];
+    for (const [index, type] of ['task_complete', 'task_complete', 'task_started', 'turn_aborted', 'turn_started', 'turn_completed'].entries()) {
+      rows.push(marker(type, 1000 + index * 2000));
+      await atomic(file, rows.join('\n') + '\n{"incomplete":');
+      await refresh();
+    }
+    assert.deepEqual(calls.map(c => c.activity), ['working', 'idle', 'working', 'idle', 'working', 'idle']);
+    live = false;
+    await refresh();
+    await refresh();
+    assert.equal(calls.length, 7);
+    assert.deepEqual(calls.at(-1), { run: id, start: false, state: 'closed' });
+    live = true;
+    await trackActivity(config, { ...event, hook_event_name: 'UserPromptSubmit' });
+    await refresh();
+    assert.notEqual(calls.at(-1).run, id);
+    assert.equal(calls.at(-1).start, true);
+    assert.equal(calls.at(-1).activity, 'working');
+  } finally {
+    await rm(stateDir, { recursive: true, force: true });
+  }
+});
+
 test('bound Codex publishes only verified live leases and retains a completion across a network failure', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'pcp-bound-presence-'));
   const config = { ...cfg, stateDir, token: 'fixture' };
