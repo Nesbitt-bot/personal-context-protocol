@@ -1,10 +1,7 @@
 # Task context inheritance and read-only history
 
-Status: the first server-to-Codex implementation ships in server 0.4.19 and
-Codex plugin 0.4.5 (December 8, 2026). See [Session lifecycle](session-lifecycle.md)
-for setup, implemented APIs, failure handling and adapter boundaries. The sections
-below retain the broader design; structured publication, scoped search and other
-adapters are future work, not current API promises.
+Status: server 0.4.21 and Codex plugin 0.4.8. See [Session lifecycle](session-lifecycle.md)
+for setup, implemented APIs, failure handling and adapter boundaries.
 
 ## Intended experience
 
@@ -32,13 +29,10 @@ and session indexes; bounded transcript reads; canonical session/task registrati
 writer leases; prompt-derived naming; verified final sync and release; Codex
 startup/turn/compaction refresh with local history commands.
 
-A task description is currently the shared brief. Generated descriptions are
-marked as reference material. The richer publication model below (separate goal,
-constraints, acceptance criteria, source citations and optimistic publication)
-is not yet implemented. Neither are semantic context search, automatic mapping
-of native subagent thread ancestry, or delivery through other adapters. Use the
-existing human task/session linking controls to assign a session once; subsequent
-starts preserve that assignment. Existing unrelated task-version work is separate.
+Owner publications carry goals, constraints, acceptance criteria and source
+message references. Generated descriptions are reference material. A matching
+native parent binding or owner-configured repository rule places a new child
+before its first upload. Claude Code and OpenCode can opt into context hooks.
 
 ## What a child receives
 
@@ -143,7 +137,7 @@ a context grant; subsequent context reads require that separate credential.
 | --- | --- |
 | `POST /api/v1/plugin/context-grants` | Derive home task from the authorized session and issue a short-lived read grant within an existing policy |
 | `GET /api/v1/agent/context` | Return current brief bundle, manifest pages, revision and source freshness |
-| Proposed `POST /api/v1/agent/context/search` | Search only allowed source handles; POST performs retrieval, not a content mutation |
+| `GET /api/v1/agent/context/search?q=...` | Hybrid search only over allowed source handles |
 | `GET /api/v1/agent/context/sources/:handle/messages` | Read a bounded, cursor-based range from an allowed session |
 
 1. Resolve the existing native external key to its canonical PCP session. Use
@@ -180,13 +174,11 @@ cached brief is explicitly stale; do not silently claim fresh goals or broaden
 access. An uncached task cannot claim successful inheritance. Ordinary work may
 continue only where it does not depend on the missing context.
 
-## Next steps
+## Snapshot lifetime
 
-The first complete path is implemented and tested in the bound Codex adapter.
-Next, add explicit native parent/child assignment at launch so a new task is
-placed under its intended parent automatically. Then add owner-approved brief
-publication with exact source references, other adapters, and scoped search.
-Keep these separate from write authority and preserve the existing test boundaries.
+The first history page freezes a source for the current grant. Pass its UUID
+and the returned ordinal to continue after a human edit. Revoking or refreshing
+the grant prevents further reads of that snapshot.
 
 ## Related implemented documentation
 

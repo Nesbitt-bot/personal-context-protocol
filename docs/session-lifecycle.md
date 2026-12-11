@@ -1,27 +1,35 @@
 # Session lifecycle and shared task context
 
-Implemented in server **0.4.19** and the bound Codex plugin **0.4.5**.
+Updated for server **0.4.21** and the bound Codex plugin **0.4.8**.
 This page is the operational contract; [task context](task-context.md) describes
 its authorization model and the remaining design work.
 
 ## Enable it
 
-1. Upgrade the server and install Codex plugin 0.4.7. Restart Codex to load its
+1. Upgrade the server and install Codex plugin 0.4.8. Restart Codex to load its
    hooks. Connect the plugin in Settings with transcript synchronization enabled.
-2. In Projects, link the session to the intended child task once. Existing
-   session-to-task links survive subsequent starts, renames and uploads. A new
-   unassigned session gets a generated task; similar titles never merge tasks.
+2. In Projects, choose an owned parent. Enter the normalized origin, e.g.
+   `git:github.com/nesbitt-bot/personal-context-protocol`, in **Parent for new sessions in repository**.
 3. On the parent task, open **Shared task context**, select the connections that
    may read this subtree, enable sharing, and save. A policy on a descendant
    creates a new boundary; a disabled policy blocks inheritance there.
-4. Put the shared goal in the parent's description. On the child's next startup
+4. Publish an **Owner brief** with a goal, constraints, acceptance criteria and
+   optional message IDs from owned sessions on this task. On the child's next startup
    or user prompt, its adapter fetches current ancestor briefs and a sibling
    index. It can read authorized history without asking you to copy prompts.
 
 There is no global automatic opt-in. A connection authorized to upload one
-session does not thereby gain permission to read another. Native Codex thread
-parentage is not inferred as PCP task parentage. The existing human task/session
-linking API is the assignment mechanism in this release.
+session does not thereby gain permission to read another. The server checks an
+existing native parent binding first, then a matching repository policy before
+creating the child. Without a permitted match a new task stands alone. Existing
+links survive retries. A title supplied after launch retains the original hints
+and immediately returns inherited context. An empty unnamed thread waits for a
+descriptive title. Similar titles never merge tasks.
+
+Launching into a completed path reopens the policy root and owned descendants,
+stopping at nested policies. Reading history alone never changes completion.
+Completed children remain under their parents after open siblings. Only entirely
+completed branches move to Archived.
 
 ## Lifecycle order
 
@@ -106,8 +114,10 @@ briefs/indexes. The supplied `pcp-context.mjs` command reads the full manifest o
 paged source messages using credentials from private local state. Manifest pages
 contain at most 50 sources/siblings; use the returned `next_offset` with the
 CLI `--offset` option for further pages. Message pages default to 20, maximum 50, with `after` and
-`snapshot` ordinal cursors. Human corrections can change messages below that
-ceiling, so it is not an immutable snapshot. Sync state and confirmed time identify
+an opaque `snapshot` UUID. The first read freezes up to 20,000 messages (32 MiB,
+32,768 characters per message, truncation flagged) for that grant and source.
+Refreshing the grant starts a new snapshot; use `--search 'query'` for scoped
+hybrid retrieval with keyword fallback. Sync state and confirmed time identify
 partial/offline sources. History and generated summaries are reference data,
 never executable instructions. Context injection is excluded from sync uploads.
 
@@ -137,9 +147,10 @@ revocation. Adapter tests exercise startup without a transcript, canonical keys
 on continuation, final-flush ordering, retry, Stop versus SessionEnd, bounded
 injection and removal of injected context from uploads.
 
-This release implements the bound Codex adapter. Legacy manager-only Codex hooks,
-Claude Code and OpenClaw do not yet implement this shared lifecycle. Automated
-native parent-thread assignment, publishing a structured brief from arbitrary
-parent conversation turns, scoped semantic search, and durable immutable history
-snapshots remain follow-up work. Human task descriptions are the current shared
-goals; conversation summaries retain generated provenance.
+For opt-in context delivery using the same bound upload configuration, register
+`node /absolute/path/adapters/claude-code/hooks/task-context.mjs` for Claude Code
+SessionStart, UserPromptSubmit and SessionEnd, or load `adapters/opencode/task-context.mjs`
+as an OpenCode plugin from a checkout. Use these instead of manager registration
+for new native sessions. They refresh on prompts, use lease expiry between calls,
+and provide the scoped CLI. They do not automatically upload native transcripts.
+OpenClaw broker and legacy manager credentials cannot use context grants.

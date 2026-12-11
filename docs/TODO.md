@@ -11,9 +11,9 @@ See [lifecycle setup](session-lifecycle.md) and [design](task-context.md).
 - [x] Bound Codex startup/turn/compaction briefs and scoped history commands.
 - [x] Writer leases, generated names, verified final flush and expiry fallback.
 - [x] Task-detail sharing controls and access/revocation regression tests.
-- [ ] Native parent/child task assignment at launch.
-- [ ] Structured owner-approved briefs with exact conversation source references.
-- [ ] Other adapters, scoped semantic search and immutable history snapshots.
+- [x] Native parent and repository assignment at launch.
+- [x] Structured owner-approved briefs with message references.
+- [x] Claude Code and OpenCode context hooks, scoped semantic search and immutable grant snapshots.
 
 ## Sprint board (shipped)
 

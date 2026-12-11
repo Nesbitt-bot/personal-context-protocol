@@ -6,6 +6,7 @@ import { parseTranscript, source, syncTranscript } from './transcript.mjs';
 import { findThreadWriter, writerIsLive } from './local-activity.mjs';
 import { redactSecrets } from './redact.mjs';
 import { taskTitle, threadTitle } from './task-title.mjs';
+import { repositoryKey } from './launch.mjs';
 
 const validId=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || '');
 export const lifecycleFile=(cfg,id)=>join(cfg.stateDir,'lifecycle',`${id}.json`);
@@ -38,6 +39,11 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
     }
     if(owner && state.owner && owner.fd!==state.owner.fd && await confirmWriter(state.owner))throw Error('LOCAL_SESSION_ALREADY_ACTIVE');
     if(owner)state.owner=owner;
+    if(starting && !state.remoteId){
+      state.projectKey ??= await repositoryKey(hook.cwd);
+      const parent=hook.parent_session_id || hook.parent_thread_id;
+      if(validId(parent) && parent!==id)state.parentNativeId=parent;
+    }
     if(hook.transcript_path)state.transcript_path=hook.transcript_path;
     if(hook.task_title && state.status==='starting')state.taskTitle=taskTitle(hook.task_title);
     if(state.status!=='releasing' && (hook.hook_event_name==='SessionEnd' || (poll && !await confirmWriter(state.owner))))state.status='closing';
@@ -54,7 +60,8 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
         const receipt=await json(join(cfg.stateDir,'receipts',`${id}.json`),null);
         if (receipt?.instance_id!==cfg.instanceId || receipt?.baseUrl!==cfg.baseUrl) return {...state,needsTitle:true};
       }
-      const result=await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'start',...meta},request);
+      const launch=state.remoteId?{}:{project_key:state.projectKey,parent_native_id:state.parentNativeId};
+      const result=await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'start',...launch,...meta},request);
       Object.assign(state,{externalKey:result.external_key,remoteId:result.session_id,taskId:result.task_id,expiresAt:result.lease.expires_at});
       if(state.status!=='closing')state.status='active';
       await atomic(file,JSON.stringify(state));

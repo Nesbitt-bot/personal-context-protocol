@@ -730,3 +730,11 @@ Append what this round actually did below:
   backup, deployment and channel sync. Verified the runtime image contains
   all three migrations, PostgreSQL recorded them, and the public health
   endpoint reported 0.4.20 at the same revision.
+
+## 2026-12-11: Context launches (0.4.21 / Codex 0.4.8)
+
+- Verified migration 038 on disposable PostgreSQL, 504 application tests,
+  typecheck, production build, strict Sphinx, 25 adapter tests (serial after
+  a stalled parallel worker), curl brief retrieval and Chromium publication.
+- Tested nested placement, archive boundaries, immutable reads after deletion,
+  stale revisions and mixed branches. No new host ports or required variables.

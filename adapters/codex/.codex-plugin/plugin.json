@@ -1,6 +1,6 @@
 {
   "name": "pcp",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Pull PCP sync settings, report installed capabilities, and verify local Codex transcript sync.",
   "hooks": "./hooks/hooks.json",
   "skills": "./skills/"
