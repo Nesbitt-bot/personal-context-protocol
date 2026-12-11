@@ -12,17 +12,18 @@ import { lastImportOrdinal, receiptIndex } from './import-receipts';
  *     stored again (a sync client replaying from a stale cursor, e.g. the
  *     OpenCode session-manager after a crash, records nothing twice). The
  *     session row is locked so concurrent replays cannot both insert;
- *   - AI-suggested session titles are normalized and de-duplicated within the
- *     topic, and a rename event is recorded;
+ *   - AI-suggested session titles are normalized and de-duplicated, and a
+ *     rename event is recorded;
  *   - compactions are additional records and never replace raw messages;
  *   - topic ids are resolved internally and never surfaced to the agent.
  */
 
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from './db';
 import { importReceipts, messages, sessions, events, compactions } from './schema';
 import { createId } from './auth';
-import { generateUniqueTitle, normalizeTitle } from './naming';
+import { normalizeTitle } from './naming';
+import { uniqueSessionTitle } from './session-store';
 import type { NormalizedCompact } from './ingest';
 
 /** The transaction handle drizzle passes to `db.transaction(async (tx) => ...)`. */
@@ -47,7 +48,7 @@ export interface AppendSuccess {
 }
 
 /**
- * Normalize and de-duplicate an AI-suggested session title within its topic,
+ * Normalize and de-duplicate an AI-suggested session title,
  * then apply it and record a rename event. Returns the stored title.
  */
 async function applySuggestedSessionTitle(
@@ -63,15 +64,7 @@ async function applySuggestedSessionTitle(
     return currentTitle;
   }
 
-  // Siblings are sessions in the same group: the same topic, or the other
-  // uncategorized sessions when this session has no topic.
-  const sameGroup = topicId === null ? isNull(sessions.topicId) : eq(sessions.topicId, topicId);
-  const siblings = await tx
-    .select({ title: sessions.title })
-    .from(sessions)
-    .where(and(sameGroup, ne(sessions.id, sessionId)));
-
-  const uniqueTitle = generateUniqueTitle(normalized, siblings.map((row) => row.title), normalized);
+  const uniqueTitle = await uniqueSessionTitle(tx, normalized, { sessionId });
   if (uniqueTitle === currentTitle) {
     return currentTitle;
   }

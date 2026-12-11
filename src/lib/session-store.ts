@@ -1,35 +1,37 @@
-/**
- * Admin-side session helpers shared by the session routes. Sessions may be
- * uncategorized (no topic), so the "same group" predicate is null-aware: a
- * session's siblings are the other sessions under the same topic, or the other
- * topic-less sessions when its topic is null.
- */
-
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { db } from './db';
-import { sessions, sessionTokens } from './schema';
+import { sessions, sessionTokens, tasks } from './schema';
 import { DEFAULT_SESSION_TITLE, generateUniqueTitle } from './naming';
 
-/** Filter matching the same topic group, treating null as "uncategorized". */
-export function sameTopicGroup(topicId: string | null) {
-  return topicId === null ? isNull(sessions.topicId) : eq(sessions.topicId, topicId);
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// Different native keys (and even different bases, e.g. "Foo" and "Foo 2")
+// can compete for the same name. Hold the lock through the actual write.
+export async function lockTitleAllocation(tx: Tx) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(0, hashtext('pcp.session-task-titles'))`);
 }
 
-/**
- * Generate a unique, auto-suffixed session title within its topic group (or the
- * uncategorized group). `excludeSessionId` omits the session being renamed.
- */
+/** Generated session/task pairs share one name, excluding only their own rows. */
 export async function uniqueSessionTitle(
-  topicId: string | null,
+  tx: Tx,
   requested: string | undefined,
-  excludeSessionId?: string,
+  options: { sessionId?: string; pairedTaskId?: string } = {},
 ): Promise<string> {
-  const where = excludeSessionId
-    ? and(sameTopicGroup(topicId), ne(sessions.id, excludeSessionId))
-    : sameTopicGroup(topicId);
+  await lockTitleAllocation(tx);
+  const rows = await tx.select({ title: sessions.title }).from(sessions)
+    .where(options.sessionId ? ne(sessions.id, options.sessionId) : undefined);
+  if (options.pairedTaskId) {
+    rows.push(...await tx.select({ title: tasks.title }).from(tasks).where(ne(tasks.id, options.pairedTaskId)));
+  }
+  return generateUniqueTitle(requested, rows.map(row => row.title), DEFAULT_SESSION_TITLE, 200);
+}
 
-  const siblings = await db.select({ title: sessions.title }).from(sessions).where(where);
-  return generateUniqueTitle(requested, siblings.map((row) => row.title), DEFAULT_SESSION_TITLE);
+export async function insertNamedSession(values: Omit<typeof sessions.$inferInsert, 'title'> & { title?: string }) {
+  return db.transaction(async tx => {
+    const title = await uniqueSessionTitle(tx, values.title);
+    await tx.insert(sessions).values({ ...values, title });
+    return title;
+  });
 }
 
 /**

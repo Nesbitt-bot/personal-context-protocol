@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db } from './db';
 import { compactions, events, messages, messageSyncKeys, sessions } from './schema';
 import { createId } from './auth';
+import { uniqueSessionTitle } from './session-store';
 import { lastImportOrdinal } from './import-receipts';
 import type { SessionDocument } from './session-document';
 
@@ -75,7 +76,7 @@ export async function importSessionDocument(id: string, document: SessionDocumen
     if (initialize || inserts.length) {
       await tx.update(sessions).set({ updatedAt: now,
         ...(inserts.length ? { lastMessageAt: now } : {}),
-        ...(initialize ? { title: document.title, contextSummary: document.summary } : {}),
+        ...(initialize ? { title: await uniqueSessionTitle(tx, document.title, { sessionId: id }), contextSummary: document.summary } : {}),
       }).where(eq(sessions.id, id));
     }
     await tx.insert(events).values({ id: createId('evt'), sessionId: id, topicId: session.topicId,

@@ -6,7 +6,7 @@ import { topics, sessions, events } from '@/lib/schema';
 import { createId } from '@/lib/auth';
 import { logError } from '@/lib/logging';
 import { createSessionSchema } from '@/lib/validations';
-import { uniqueSessionTitle } from '@/lib/session-store';
+import { insertNamedSession } from '@/lib/session-store';
 import { ensureTaskForSession } from '@/lib/task-store';
 import { and, desc, eq } from 'drizzle-orm';
 import { visibleSessionsFilter } from '@/lib/session-access';
@@ -108,17 +108,14 @@ export async function POST(
       );
     }
 
-    // Auto-name and auto-suffix within the topic so "New Session" works one-click.
-    const title = await uniqueSessionTitle(params.id, validation.data.title);
-
     const sessionId = createId('ses');
     
-    await db.insert(sessions).values({
+    const title = await insertNamedSession({
       id: sessionId,
       ownerUserId: authResult.actor.kind === 'user' ? authResult.actor.userId : null,
       sessionClass: authResult.actor.kind === 'user' ? 'trusted' : 'unattributed',
       topicId: params.id,
-      title,
+      title: validation.data.title,
       archived: false,
       createdAt: new Date(),
       updatedAt: new Date(),

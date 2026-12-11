@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { sessions, sessionTokens, topics, events } from './schema';
 import { createId, generateToken, generateSalt, hashToken } from './auth';
-import { uniqueSessionTitle, uniqueTokenName } from './session-store';
+import { insertNamedSession, uniqueTokenName } from './session-store';
 import { resolveExpiresAt, type ExpirationChoice } from './token-expiration';
 import { ensureTaskForSession } from './task-store';
 
@@ -31,15 +31,14 @@ export async function createSessionRecord(opts: {
     }
   }
 
-  const title = await uniqueSessionTitle(opts.topicId, opts.title);
   const sessionId = createId('ses');
   const now = new Date();
 
-  await db.insert(sessions).values({
+  const title = await insertNamedSession({
     id: sessionId,
     topicId: opts.topicId,
     externalKey: opts.externalKey ?? null,
-    title,
+    title: opts.title,
     mode: opts.mode ?? 'wild',
     archived: false,
     agentName: opts.agentName ?? null,

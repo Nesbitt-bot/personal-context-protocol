@@ -47,9 +47,15 @@ session, generated task, connection binding, and initial lease are one database
 transaction. Registration and a green presence light are not evidence of a
 verified transcript.
 
-At startup there may be no transcript or prompt. PCP initially uses a provisional
-name, then derives a title from the first redacted user request and a short
-extractive summary from the first/latest request. This requires no model call.
+Before a prompt exists, PCP gives a new session and task the same provisional
+`Codex #<short-id>` name. Lifecycle metadata replaces it. For sync-only clients
+and older `Codex session` placeholders, a successful upload or resume can derive
+the title from the first stored, redacted user request. The adapter provides a
+short extractive summary from the first/latest request. This requires no model call.
+PCP allocates names transactionally across sessions, including archived sessions
+and other topics. Generated pairs also avoid other task names. Case and extra
+whitespace do not distinguish names: collisions get ` 2`, ` 3`, etc., within
+200 characters. Native keys, not titles, determine session identity.
 Only values still marked as generated are replaced. Human-renamed sessions,
 human-edited task descriptions, and consolidated multi-session task names survive.
 The summary is explicitly generated reference material, not an approved goal.

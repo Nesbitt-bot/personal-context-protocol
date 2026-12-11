@@ -3,6 +3,7 @@ import { db } from './db';
 import { events, projects, sessions, taskBoards, taskProjects, taskResources, tasks, topics } from './schema';
 import { createId } from './auth';
 import { generateUniqueTitle } from './naming';
+import { lockTitleAllocation } from './session-store';
 
 /**
  * Sprint-board writes (migration 017). Tasks are units of work inside a
@@ -100,8 +101,9 @@ export async function createTask(input: CreateTaskInput, actor: string, now = ne
       if (!topic) throw new TaskError('category not found');
     }
 
+    await lockTitleAllocation(tx);
     const existing = await tx.select({ title: tasks.title }).from(tasks);
-    const title = generateUniqueTitle(input.title, existing.map((t) => t.title), DEFAULT_TASK_TITLE);
+    const title = generateUniqueTitle(input.title, existing.map((t) => t.title), DEFAULT_TASK_TITLE, 200);
     const position = await nextSiblingPosition(tx, topicId, parentId);
     const id = createId('tsk');
 

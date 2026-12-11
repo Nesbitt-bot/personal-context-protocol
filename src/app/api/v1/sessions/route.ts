@@ -7,7 +7,7 @@ import { topics, sessions, events } from '@/lib/schema';
 import { createId } from '@/lib/auth';
 import { logError } from '@/lib/logging';
 import { createSessionSchema } from '@/lib/validations';
-import { uniqueSessionTitle } from '@/lib/session-store';
+import { insertNamedSession } from '@/lib/session-store';
 import { ensureTaskForSession } from '@/lib/task-store';
 import { desc, eq } from 'drizzle-orm';
 
@@ -101,13 +101,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const title = await uniqueSessionTitle(topicId, validation.data.title);
     const sessionId = createId('ses');
 
-    await db.insert(sessions).values({
+    const title = await insertNamedSession({
       id: sessionId,
       topicId,
-      title,
+      title: validation.data.title,
       mode: validation.data.mode ?? 'wild',
       ownerUserId,
       sessionClass: ownerUserId ? 'trusted' : 'unattributed',

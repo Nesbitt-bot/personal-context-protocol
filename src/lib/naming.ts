@@ -48,19 +48,17 @@ export function generateUniqueTitle(
   base: string | null | undefined,
   existing: Array<string | null | undefined>,
   fallback = DEFAULT_TOPIC_TITLE,
+  maxLength = Infinity,
 ): string {
   const normalizedBase = normalizeTitle(base) || normalizeTitle(fallback) || fallback;
   const taken = new Set(existing.map((title) => normalizeTitle(title).toLowerCase()));
-
-  if (!taken.has(normalizedBase.toLowerCase())) {
-    return normalizedBase;
+  for (let index = 1; ; index++) {
+    const suffix = index === 1 ? '' : ` ${index}`;
+    // Leave room for the suffix without splitting a UTF-16 surrogate pair.
+    const stem = normalizedBase.slice(0, maxLength - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+    const candidate = stem + suffix;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
   }
-
-  let suffix = 2;
-  while (taken.has(`${normalizedBase} ${suffix}`.toLowerCase())) {
-    suffix += 1;
-  }
-  return `${normalizedBase} ${suffix}`;
 }
 
 /**

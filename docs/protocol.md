@@ -709,7 +709,7 @@ end to end. A content line that itself starts with `### @` is escaped as
 
 A `title="…"` attribute on the `<PCP_TRANSCRIPT>` tag (or a top-level
 `suggested_session_title` / `session_title` field in JSON payloads) suggests
-the session title; it is normalized, de-duplicated within the topic, and
+the session title; it is normalized, de-duplicated across sessions, and
 applied when the token has `can_rename_session` (the default for new tokens).
 A restricted token's suggestion is dropped silently rather than failing the
 ingest.

@@ -15,8 +15,9 @@ uncategorized ones (`topic_id: null`). Each row includes `owner_user_id`,
 
 Creates a session owned by the signed-in user (`class: "trusted"`). `topic_id`
 is optional — omit it for an **uncategorized** (no-topic) session; only admins
-may file a session under a topic. `title` is optional and auto-suffixed for uniqueness within
-the topic group (or the uncategorized group).
+may file a session under a topic. `title` is optional. PCP normalizes whitespace
+and auto-suffixes duplicates case-insensitively across all sessions, including
+other topics and archived sessions. Renames use the same rule.
 
 Body (all fields optional):
 
@@ -34,7 +35,7 @@ Lists sessions inside a topic.
 ### POST `/topics/:topicId/sessions`
 
 Creates a session inside a topic. `title` is optional: omit it for a unique
-default name (`New Session`, `New Session 2`, ...) within the topic. Duplicate
+default name (`New Session`, `New Session 2`, ...) across sessions. Duplicate
 titles are auto-suffixed.
 
 Body:

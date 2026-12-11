@@ -8,6 +8,7 @@ import { events, messages, sessionTokens, compactions, sessions, topics } from '
 import { logError } from '@/lib/logging';
 import { createId } from '@/lib/auth';
 import { updateSessionSchema } from '@/lib/validations';
+import { uniqueSessionTitle } from '@/lib/session-store';
 import { eq, inArray } from 'drizzle-orm';
 
 export const dynamic = 'force-dynamic';
@@ -107,7 +108,6 @@ export async function PATCH(
     }
 
     const updates = {
-      ...(title !== undefined ? { title } : {}),
       ...(topic_id !== undefined ? { topicId: topic_id } : {}),
       ...(archived !== undefined ? { archived } : {}),
       ...(isPublic !== undefined ? { public: isPublic } : {}),
@@ -118,7 +118,16 @@ export async function PATCH(
       updatedAt: new Date(),
     };
 
-    await db.update(sessions).set(updates).where(eq(sessions.id, params.id));
+    const finalTitle = await db.transaction(async tx => {
+      if (title !== undefined) {
+        await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, params.id)).for('update');
+        const name = await uniqueSessionTitle(tx, title, { sessionId: params.id });
+        await tx.update(sessions).set({ ...updates, title: name }).where(eq(sessions.id, params.id));
+        return name;
+      }
+      await tx.update(sessions).set(updates).where(eq(sessions.id, params.id));
+      return existing.title;
+    });
 
     const nextTopicId = topic_id === undefined ? existing.topicId : topic_id;
 
@@ -129,12 +138,12 @@ export async function PATCH(
       action: archived === true ? 'session.archived' : archived === false ? 'session.restored'
         : isPublic === true ? 'session.shared' : isPublic === false ? 'session.unshared' : 'session.updated',
       actor: 'human',
-      detailsJson: { old_title: existing.title, new_title: title ?? existing.title, old_topic_id: existing.topicId, new_topic_id: nextTopicId, archived: archived ?? existing.archived, public: isPublic ?? existing.public, mode: mode ?? existing.mode, principal: principal === undefined ? existing.principal : principal, class: sessionClass ?? existing.sessionClass },
+      detailsJson: { old_title: existing.title, new_title: finalTitle, old_topic_id: existing.topicId, new_topic_id: nextTopicId, archived: archived ?? existing.archived, public: isPublic ?? existing.public, mode: mode ?? existing.mode, principal: principal === undefined ? existing.principal : principal, class: sessionClass ?? existing.sessionClass },
       createdAt: new Date(),
     });
 
     return NextResponse.json({
-      success: true, id: params.id, title: title ?? existing.title,
+      success: true, id: params.id, title: finalTitle,
       topic_id: nextTopicId, archived: archived ?? existing.archived, public: isPublic ?? existing.public, mode: mode ?? existing.mode,
     });
   } catch (error) {
