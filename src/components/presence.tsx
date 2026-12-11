@@ -6,47 +6,61 @@ import type { Connection, Light, Lights } from '@/lib/presence';
 
 const empty: Lights = { sessions: {}, connection: {}, sync: {}, tasks: {}, sessionSeenAt: {}, taskSeenAt: {}, asOf: 0 };
 const Presence = createContext(empty);
+const POLL_MS = 5_000;
 
 /** One lightweight poll per page, independent of task drafts and the transcript. */
 export function PresenceProvider({ children }: { children: ReactNode }) {
   const [lights, setLights] = useState(empty);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let pending: AbortController | undefined;
     async function refresh() {
+      if (pending) return;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = window.setTimeout(() => controller.abort(), POLL_MS - 500);
       try {
         const res = await fetch('/api/v1/presence', {
           headers: uiAuthHeaders(),
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
+          signal: controller.signal,
         });
         if (!res.ok) throw Error('Unavailable');
         const data: Lights = await res.json();
-        if (active) {
+        if (pending === controller) {
           setLights(data);
           setUnavailable(false);
         }
       } catch {
-        if (active) {
+        if (pending === controller) {
           setLights(empty);
           setUnavailable(true);
         }
       } finally {
-        if (active) timer = setTimeout(refresh, 10_000);
+        clearTimeout(timeout);
+        pending = undefined;
       }
     }
+    function resume() {
+      if (!document.hidden) void refresh();
+    }
     void refresh();
+    const timer = window.setInterval(refresh, POLL_MS);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pageshow', resume);
     return () => {
-      active = false;
-      clearTimeout(timer);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pageshow', resume);
+      pending?.abort();
+      pending = undefined;
     };
   }, []);
   return (
     <Presence.Provider value={lights}>
       {unavailable && (
         <p role="status" className="text-center text-xs text-amber-700">
-          Live sync status unavailable
+          Live activity unavailable: presence refresh failed. Retrying in 5 seconds.
         </p>
       )}
       {children}
