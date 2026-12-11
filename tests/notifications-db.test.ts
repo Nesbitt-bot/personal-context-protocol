@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { execFileSync } from 'node:child_process';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 
 const base = process.env.PCP_TEST_DATABASE_URL;
@@ -14,6 +14,7 @@ describe.skipIf(!enabled)('Bark notifications (PostgreSQL)', () => {
   let owner: Login, other: Login;
   let settings: typeof import('../src/app/api/v1/notifications/route');
   let plugin: typeof import('../src/app/api/v1/plugin/presence/route');
+  let checkin: typeof import('../src/app/api/v1/plugin/check-in/route');
   let enroll: typeof import('../src/app/api/v1/plugin-instances/route');
   let presence: typeof import('../src/app/api/v1/presence/route');
   let delivery: typeof import('../src/lib/notification-dispatch');
@@ -52,6 +53,7 @@ describe.skipIf(!enabled)('Bark notifications (PostgreSQL)', () => {
     [owner, other] = await Promise.all([createWebSession('owner'), createWebSession('other')]);
     settings = await import('../src/app/api/v1/notifications/route');
     enroll = await import('../src/app/api/v1/plugin-instances/route');
+    checkin = await import('../src/app/api/v1/plugin/check-in/route');
     plugin = await import('../src/app/api/v1/plugin/presence/route');
     presence = await import('../src/app/api/v1/presence/route');
     delivery = await import('../src/lib/notification-dispatch');
@@ -133,5 +135,45 @@ describe.skipIf(!enabled)('Bark notifications (PostgreSQL)', () => {
     expect((await raw`SELECT id FROM notification_deliveries`).length).toBe(2);
     expect((await settings.DELETE(request('DELETE', owner))).status).toBe(200);
     expect((await raw`SELECT id FROM notification_deliveries`).length).toBe(0);
+  });
+
+  it('marks outdated plugin instances and queues one release notification per version', async () => {
+    const devices = await import('../src/app/api/v1/notifications/devices/route');
+    const config = { schema_version: 1, sync_enabled: true, poll_seconds: 30 };
+    const token = 'pcpi_' + 'a'.repeat(64);
+    await raw`INSERT INTO plugin_instances (id, owner_user_id, device_id, label, token_hash, desired_config, credential_expires_at)
+      VALUES ('pin_old','owner','old-codex','Old Codex',${createHash('sha256').update(token).digest('hex')},${raw.json(config)},now()+interval '1 day')`;
+    const report = { protocol: 1, plugin_version: '0.4.3', agent_version: 'fixture', platform: 'linux',
+      capabilities: [], applied_revision: 1, config_state: 'applied', effective_model: null, diagnostics: [] };
+    const first = await checkin.POST(request('POST', token, report));
+    expect(first.status).toBe(200);
+    const checkinResult = await first.json();
+    expect(checkinResult.release.update_available).toBe(true);
+    const availableVersion = checkinResult.release.version;
+    expect(await raw`SELECT * FROM plugin_update_notifications`).toHaveLength(0);
+    for (const [login, nickname] of [[owner, 'phone'], [owner, 'tablet'], [other, 'outsider']] as const) {
+      expect((await devices.POST(request('POST', login, { nickname, device_key: `fixture-${nickname}`, subscriptions: ['plugin.outdated'] }))).status).toBe(201);
+    }
+    await raw`INSERT INTO plugin_update_notifications VALUES ('pin_old','0.1.0')`;
+    const poll = (plugin_version = report.plugin_version) => checkin.POST(request('POST', token, { ...report, plugin_version }));
+    await Promise.all([poll(), poll()]);
+    const queue = await raw`SELECT user_id, object_id, event_id FROM notification_deliveries WHERE kind = 'plugin.outdated'`;
+    expect(queue).toHaveLength(2);
+    expect(queue.every(row => row.user_id === 'owner' && row.object_id === 'pin_old' && row.event_id === queue[0].event_id)).toBe(true);
+    const listed = await (await enroll.GET(request('GET', owner))).json();
+    expect(listed.instances.find((row: { device_id: string }) => row.device_id === 'old-codex').outdated).toBe(true);
+    const sent: string[][] = [];
+    expect(await delivery.dispatchNotifications(async (...args: string[]) => { sent.push(args); return 'retry' as const; })).toBe(2);
+    expect(sent.map(args => args[0]).sort()).toEqual(['fixture-phone','fixture-tablet']);
+    expect(sent[0][2]).toContain('Old Codex');
+    expect(sent[0][2]).toContain(`Installed: 0.4.3 · Available: ${availableVersion}`);
+    expect(sent[0][2]).toContain(checkinResult.release.url);
+    await poll();
+    expect((await (await poll(availableVersion)).json()).release.update_available).toBe(false);
+    await raw`UPDATE notification_deliveries SET available_at = now()`;
+    expect(await delivery.dispatchNotifications(async () => { throw Error('obsolete push'); })).toBe(2);
+    expect(await raw`SELECT id FROM notification_history WHERE event_id = ${queue[0].event_id} AND status = 'skipped'`).toHaveLength(2);
+    await poll();
+    expect(await raw`SELECT id FROM notification_deliveries`).toHaveLength(0);
   });
 });
