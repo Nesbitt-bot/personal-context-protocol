@@ -933,6 +933,10 @@ and session file import/export.
 
 See [the lifecycle contract](session-lifecycle.md) for bodies, permissions and errors.
 
+- `GET /api/v1/tasks/:id/brief`, `PUT /api/v1/tasks/:id/brief`: owner-only structured publication with revision, goal, constraints, acceptance and source message IDs. Writes require CSRF.
+- `GET /api/v1/agent/context/search?q=...`: grant-only hybrid search over current authorized source IDs. No global fallback.
+- At lifecycle start `adapter` (codex, claude or opencode), `parent_native_id` and `project_key` select an approved parent before creation. Set `launch_key` in the owner policy. History `snapshot` is an opaque UUID bound to a grant and source.
+
 - `POST /api/v1/plugin/lifecycle`: canonical registration, generated metadata, writer start/heartbeat/end.
 - `POST /api/v1/plugin/sync`: `run_id` is required after lifecycle management begins.
 - `GET /api/v1/tasks/:id/context-policy`, `PUT /api/v1/tasks/:id/context-policy`: owner-only subtree policy and connection allowlist; expected revision and CSRF on writes.

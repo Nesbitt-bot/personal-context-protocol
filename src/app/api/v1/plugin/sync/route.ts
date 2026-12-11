@@ -14,7 +14,8 @@ import { verifySessionWriterLock, LifecycleError } from '@/lib/session-writer-lo
 import { upsertSyncReceipt, syncReceiptJson } from '@/lib/sync-receipts';
 
 export const dynamic = 'force-dynamic';
-const bodySchema = z.object({ native_id: z.string().uuid().optional(), session_id: z.string().min(1).optional(), fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+import { adapter, nativeId } from '@/lib/launch-parent';
+const bodySchema = z.object({ native_id:nativeId.optional(),adapter:adapter.optional(), session_id: z.string().min(1).optional(), fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   title: z.string().trim().max(200).optional(),
   messages: mergeMessagesSchema.shape.messages.min(0),
   run_id: z.string().uuid().optional(),
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
       return duplicate || (row && (row.role !== message.role || row.content !== message.content));
     });
     if (collision) {
-      await upsertSyncReceipt({sessionId:session.id,sourceKey:key,provider:'codex',deviceId:instance.deviceId,
+      await upsertSyncReceipt({sessionId:session.id,sourceKey:key,provider:b.adapter ?? 'codex',deviceId:instance.deviceId,
         state:'conflict',lastError:'MESSAGE_ID_CONTENT_CONFLICT'},tx);
       return pluginError('MESSAGE_ID_CONTENT_CONFLICT',409);
     }
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest) {
     const snapshot = verified ? await tx.select({ role: messages.role, content: messages.content, ordinal: messages.ordinal }).from(messages).where(eq(messages.sessionId, session.id)).orderBy(asc(messages.ordinal)) : null;
     const snapshotHash = snapshot ? createHash('sha256').update(JSON.stringify(snapshot)).digest('hex') : null;
     const mismatch = Boolean(b.expected_ids && !verified);
-    const receipt = await upsertSyncReceipt({ sessionId: session.id, sourceKey: key, provider: 'codex', deviceId: instance.deviceId,
+    const receipt = await upsertSyncReceipt({ sessionId: session.id, sourceKey: key, provider:b.adapter ?? 'codex', deviceId: instance.deviceId,
       sourceFingerprint: b.fingerprint, snapshotHash, cursor: await lastImportOrdinal(tx, session.id),
       state: mismatch ? 'failed' : verified ? 'synced' : 'queued', lastError: mismatch ? 'REMOTE_TRANSCRIPT_MISMATCH' : null }, tx);
     if (mismatch) return pluginError('REMOTE_TRANSCRIPT_MISMATCH', 409);

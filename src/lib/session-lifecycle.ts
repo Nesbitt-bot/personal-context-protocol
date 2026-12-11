@@ -6,7 +6,8 @@ import { uniqueSessionTitle } from './session-store';
 import { authorizeConnectionSession, type Connection } from './plugin-auth';
 import { LifecycleError, type LifecycleTx, lockSession } from './session-writer-lock';
 
-export type SessionIdentity = {native_id?: string; session_id?: string; title?: string; summary?: string};
+import { launchParent, type LaunchHints } from './launch-parent';
+export type SessionIdentity = LaunchHints & {native_id?: string; session_id?: string; title?: string; summary?: string};
 
 const placeholder = (title: string) => /^(?:Codex session|New Session|Codex #[\da-f]{8})(?: \d+)?$/i.test(title);
 const generated = (row: {title: string; generatedTitle: string | null}) =>
@@ -16,7 +17,9 @@ export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connect
   if (instance.purpose !== 'upload') throw new LifecycleError('UPLOAD_PURPOSE_REQUIRED',403);
   if (!instance.scopeSessionId && !body.native_id) throw new LifecycleError('NATIVE_ID_REQUIRED',400);
   if (body.session_id && body.session_id !== instance.scopeSessionId) throw new LifecycleError('SESSION_OUTSIDE_CONNECTION_SCOPE',403);
-  const key = `${instance.deviceId}:codex:${body.native_id}`;
+  const provider=body.adapter ?? 'codex';
+  if (body.native_id && (provider==='opencode')!==body.native_id.startsWith('ses_')) throw new LifecycleError('INVALID_NATIVE_ID',400);
+  const key = `${instance.deviceId}:${provider}:${body.native_id}`;
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
   const [binding] = await tx.select().from(connectionSessions).where(and(eq(connectionSessions.instanceId,instance.id),eq(connectionSessions.localKey,key),eq(connectionSessions.purpose,'upload'))).limit(1);
   const target = instance.scopeSessionId || binding?.sessionId;
@@ -27,10 +30,11 @@ export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connect
     const taskId = createId('tsk'), id = createId('ses');
     const title = await uniqueSessionTitle(tx, requested, { pairedTaskId: taskId });
     const common = {title, generatedTitle:title, externalKey:key, ownerUserId:instance.ownerUserId};
-    await tx.insert(tasks).values({id:taskId,...common});
-    [session] = await tx.insert(sessions).values({id,taskId,...common,contextTitle:title,sessionClass:'trusted',agentName:'codex',deviceId:instance.deviceId}).returning();
+    const parentId=await launchParent(tx,instance,body);
+    await tx.insert(tasks).values({id:taskId,parentId,...common});
+    [session] = await tx.insert(sessions).values({id,taskId,...common,contextTitle:title,sessionClass:'trusted',agentName:provider,deviceId:instance.deviceId}).returning();
     await tx.insert(connectionSessions).values({instanceId:instance.id,sessionId:id,purpose:'upload',localKey:key});
-    await tx.insert(events).values({id:createId('evt'),sessionId:id,action:'session.created',actor:`plugin:${instance.id}`});
+    await tx.insert(events).values({id:createId('evt'),sessionId:id,action:'session.created',actor:`plugin:${instance.id}`,detailsJson:{task_id:taskId,parent_id:parentId}});
   }
   if (!session || !await authorizeConnectionSession(instance,session,'upload',tx)) throw new LifecycleError('SESSION_OUTSIDE_CONNECTION_SCOPE',403);
   if (!ending && session.mode === 'locked') throw new LifecycleError('SESSION_READ_ONLY');

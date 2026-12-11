@@ -299,6 +299,10 @@ reports, credentials and subscriptions are unchanged.
 
 ## 035–036: writer lifecycle and task context
 
+Follow-up `038_context_launch.sql` adds opt-in repository routing, structured
+publications and grant-scoped message snapshots. No existing policy is enabled
+and no historical task is modified by the migration.
+
 `035_session_writer_locks.sql` adds writer leases, retired runs, generated metadata
 markers, and transcript INSERT fencing. `036_task_context.sql` adds explicit
 subtree policies, title/description revision capture, hashed read grants and move

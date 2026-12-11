@@ -8,7 +8,8 @@ import { mintContextGrant } from '@/lib/task-context';
 import { contextJson, contextError } from '@/lib/context-response';
 import { boundedText } from '@/lib/bounded-body';
 export const dynamic='force-dynamic';
-const schema=z.object({native_id:z.string().uuid().optional(),session_id:z.string().min(1).optional(),run_id:z.string().uuid()}).strict();
+import { adapter, nativeId } from '@/lib/launch-parent';
+const schema=z.object({native_id:nativeId.optional(),adapter:adapter.optional(),session_id:z.string().min(1).optional(),run_id:z.string().uuid()}).strict();
 export async function POST(request: NextRequest) {
   try {
     const instance=await authenticatePlugin(request);

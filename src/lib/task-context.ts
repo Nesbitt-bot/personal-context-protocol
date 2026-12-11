@@ -7,7 +7,7 @@ import { LifecycleError } from './session-writer-lock';
 import { createId } from './auth';
 import { pluginConfigSchema } from './plugin-contract';
 export const contextHash = (value: string) => createHash('sha256').update(value).digest('hex');
-export type ContextPolicy = {task_id:string;owner_user_id:string;instance_ids:string[];enabled:boolean;revision:number};
+export type ContextPolicy = {task_id:string;owner_user_id:string;instance_ids:string[];enabled:boolean;revision:number;launch_key:string|null};
 
 /** The tree discovers candidates; ownership and an explicit connection policy authorize them. */
 export async function contextScope(instance: Connection, homeId: string, run: string) {
@@ -33,6 +33,7 @@ export async function contextScope(instance: Connection, homeId: string, run: st
   const task=ancestors[0];
   if(!task) throw new LifecycleError('CONTEXT_NOT_ACCESSIBLE',404);
   const siblings=task.id!==boundary!.id && task.parentId ? owned.filter(t=>t.parentId===task.parentId && t.id!==task.id && !policies.some(p=>p.task_id===t.id)) : [];
+  siblings.sort((a,b)=>Number(a.completed)-Number(b.completed) || a.id.localeCompare(b.id));
   const related=[...ancestors,...siblings];
   const sources=await db.select({id:sessions.id,task_id:sessions.taskId,title:sessions.title,summary:sessions.contextSummary,updated_at:sessions.updatedAt,
     state:syncReceipts.state,cursor:syncReceipts.cursor,confirmed_at:syncReceipts.confirmedAt}).from(sessions).leftJoin(syncReceipts,eq(syncReceipts.sessionId,sessions.id))
@@ -63,8 +64,20 @@ export async function resolveContextGrant(token: string) {
 }
 export async function contextManifest(scope: NonNullable<Awaited<ReturnType<typeof contextScope>>>, offset=0) {
   const ids=scope.ancestors.map(t=>t.id);
-  const briefs=await db.execute<{task_id:string;id:string;title:string;description:string|null;generated:boolean}>(sql`SELECT DISTINCT ON (task_id) task_id,id::text,title,description,generated FROM task_context_revisions WHERE task_id IN ${sql`(${sql.join(ids.map(id=>sql`${id}`),sql`,`)})`} ORDER BY task_id,id DESC`);
-  const ordered=[...scope.ancestors].reverse().map(t=>{ const b=briefs.find(b=>b.task_id===t.id); return {task_id:t.id, revision:b?.id ?? null,title:t.title,description:t.description,generated:b?.generated ?? false}; });
+  const list=sql`(${sql.join(ids.map(id=>sql`${id}`),sql`,`)})`;
+  const briefs=await db.execute<{task_id:string;id:string;generated:boolean}>(sql`SELECT DISTINCT ON (task_id) task_id,r.id::text,generated FROM task_context_revisions r WHERE task_id IN ${list} ORDER BY task_id,r.id DESC`);
+  const published=await db.execute<{task_id:string;revision:number;body:object;refs:{session_id:string;message_id:string;ordinal:number}[]}>(sql`
+    SELECT DISTINCT ON (b.task_id) b.task_id,b.revision,b.body-'sources' AS body,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('message_id',m.id,'ordinal',m.ordinal,'session_id',s.id)),'[]')
+       FROM messages m JOIN sessions s ON s.id=m.session_id WHERE s.task_id=b.task_id AND b.body->'sources' ? m.id
+       AND s.owner_user_id=b.publisher AND NOT s.archived AND s.class<>'group') AS refs
+    FROM task_published_briefs b WHERE b.task_id IN ${list} AND b.publisher=${scope.home.ownerUserId}
+    ORDER BY b.task_id,b.revision DESC`);
+  const ordered=[...scope.ancestors].reverse().map(t=>{
+    const b=briefs.find(b=>b.task_id===t.id), p=published.find(p=>p.task_id===t.id);
+    const publication=p && {...p.body,revision:p.revision,sources:p.refs.filter(ref=>scope.sources.some(s=>s.id===ref.session_id))};
+    return {task_id:t.id,revision:b?.id ?? null,title:t.title,description:t.description,generated:b?.generated ?? false,publication};
+  });
   const revision=contextHash(JSON.stringify(ordered));
   const sources=scope.sources.slice(offset,offset+50).map(s=>({...s,summary:s.summary?.slice(0,1000),history_url:`/api/v1/agent/context/sources/${encodeURIComponent(s.id)}/messages`}));
   await db.insert(events).values({id:createId('evt'),sessionId:scope.home.id,action:'context.delivered',actor:'context-reader',detailsJson:{revision,source_ids:sources.map(s=>s.id)}});

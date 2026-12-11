@@ -8,7 +8,9 @@ import { resolveLifecycleSession, updateLifecycleMetadata } from '@/lib/session-
 import { acquireInTransaction, heartbeatSessionWriterLock, releaseSessionWriterLock, LifecycleError } from '@/lib/session-writer-lock';
 import { logError } from '@/lib/logging';
 export const dynamic = 'force-dynamic';
-const schema = z.object({native_id:z.string().uuid().optional(),session_id:z.string().min(1).optional(),run_id:z.string().uuid(),
+import { adapter, nativeId, launchKey } from '@/lib/launch-parent';
+const schema = z.object({native_id:nativeId.optional(),adapter:adapter.optional(),session_id:z.string().min(1).optional(),run_id:z.string().uuid(),
+  project_key:launchKey.optional(),parent_native_id:nativeId.optional(),
   action:z.enum(['start','heartbeat','end']),title:z.string().trim().min(1).max(200).optional(),summary:z.string().trim().min(1).max(4000).optional(),
 }).strict();
 export async function POST(request: NextRequest) {

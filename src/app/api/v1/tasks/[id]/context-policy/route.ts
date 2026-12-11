@@ -10,7 +10,8 @@ import { type ContextPolicy } from '@/lib/task-context';
 import { contextJson, contextError } from '@/lib/context-response';
 import { boundedText } from '@/lib/bounded-body';
 export const dynamic='force-dynamic';
-const schema=z.object({enabled:z.boolean(),instance_ids:z.array(z.string().min(1).max(100)).max(100),revision:z.number().int().nonnegative()}).strict();
+import { launchKey } from '@/lib/launch-parent';
+const schema=z.object({enabled:z.boolean(),instance_ids:z.array(z.string().min(1).max(100)).max(100),revision:z.number().int().nonnegative(),launch_key:launchKey.nullable().optional()}).strict();
 export async function GET(request:NextRequest,{params}:{params:{id:string}}) {
   try {
     const auth=await authenticateUi(request);if('error' in auth)return authErrorResponse(auth);
@@ -36,8 +37,14 @@ export async function PUT(request:NextRequest,{params}:{params:{id:string}}) {
       const ids=[...new Set(b.instance_ids)];
       const allowed=ids.length ? await tx.select({id:pluginInstances.id}).from(pluginInstances).where(and(inArray(pluginInstances.id,ids),eq(pluginInstances.ownerUserId,auth.actor.userId),eq(pluginInstances.revoked,false),eq(pluginInstances.purpose,'upload'),sql`${pluginInstances.credentialExpiresAt}>clock_timestamp()`)) : [];
       if(allowed.length!==ids.length || (b.enabled && !ids.length))throw new LifecycleError('CONTEXT_CONNECTION_NOT_ACCESSIBLE',403);
-      const [policy]=await tx.execute<ContextPolicy>(sql`INSERT INTO task_context_policies(task_id,owner_user_id,enabled,instance_ids,revision) VALUES(${params.id},${auth.actor.userId},${b.enabled},${JSON.stringify(ids)}::jsonb,1)
-        ON CONFLICT(task_id) DO UPDATE SET enabled=excluded.enabled,instance_ids=excluded.instance_ids,revision=task_context_policies.revision+1,updated_at=clock_timestamp() RETURNING *`);
+      const key=b.launch_key===undefined ? old?.launch_key ?? null : b.launch_key;
+      if(key){
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
+        const [other]=await tx.execute(sql`SELECT 1 FROM task_context_policies WHERE launch_key=${key} AND task_id<>${params.id} AND owner_user_id=${auth.actor.userId}`);
+        if(other)throw new LifecycleError('PROJECT_ALREADY_ASSIGNED');
+      }
+      const [policy]=await tx.execute<ContextPolicy>(sql`INSERT INTO task_context_policies(task_id,owner_user_id,enabled,instance_ids,revision,launch_key) VALUES(${params.id},${auth.actor.userId},${b.enabled},${JSON.stringify(ids)}::jsonb,1,${key})
+        ON CONFLICT(task_id) DO UPDATE SET enabled=excluded.enabled,instance_ids=excluded.instance_ids,launch_key=excluded.launch_key,revision=task_context_policies.revision+1,updated_at=clock_timestamp() RETURNING *`);
       await tx.insert(events).values({id:createId('evt'),action:'context.policy_updated',actor:`human:${auth.actor.userId}`,detailsJson:{task_id:params.id,revision:policy.revision,enabled:b.enabled,instance_ids:ids}});
       return contextJson({policy});
     });

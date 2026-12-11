@@ -659,6 +659,10 @@ or differently owned sessions fail the connection gate.
 
 ## Lifecycle and task context (migrations 035–036)
 
+Migration 038 adds `task_context_policies.launch_key` (unique per owner),
+`task_published_briefs` (owner revisions and message references) and
+`context_history_snapshots` (one frozen source per read grant, removed on grant deletion).
+
 `session_writer_locks` holds the connection/run lease, acquired/heartbeat/expiry
 timestamps; `session_writer_runs` retains ended/superseded runs. INSERT guards
 on messages and compactions require transaction-local writer identity once a
