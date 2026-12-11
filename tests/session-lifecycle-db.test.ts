@@ -47,8 +47,61 @@ describe.skipIf(!enabled)('session lifecycle and task context (PostgreSQL)',()=>
     expect(responses.map(r=>r.status).sort()).toEqual([200,409]);
     if(responses[1].status===200)run=challenger;
     const first=await responses.find(r=>r.status===200)!.json();sessionId=first.session_id;taskId=first.task_id;
+    expect(first.title).toMatch(/^Codex #[a-f0-9]{8}$/);
+    expect((await raw`SELECT title FROM tasks WHERE id=${taskId}`)[0].title).toBe(first.title);
     const again=await (await start()).json();expect(again.session_id).toBe(sessionId);expect(again.task_id).toBe(taskId);
     expect(Number((await raw`SELECT count(*) AS n FROM sessions`)[0].n)).toBe(1);
+  });
+  it('serializes identical prompts on different keys and keeps the allocated pair on retry',async()=>{
+    await raw`INSERT INTO tasks(id,title) VALUES ('reserved','Fix   naming')`;
+    const keys = ['Fix naming', 'fix  naming', 'FIX NAMING'].map(title => ({native_id:randomUUID(),run_id:randomUUID(),title}));
+    const register = async (key:typeof keys[number]) => {
+      const response = await start(run,key);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const results = await Promise.all(keys.map(register));
+    expect(results.map(row=>row.title.toLowerCase()).sort()).toEqual(['fix naming 2','fix naming 3','fix naming 4']);
+    for (const [i, result] of results.entries()) {
+      const {title,session_id,task_id} = result;
+      expect(await register(keys[i])).toMatchObject({title,session_id,task_id});
+      const [pair] = await raw`SELECT s.generated_title, s.context_title, t.title, t.generated_title AS task_generated
+        FROM sessions s JOIN tasks t ON s.task_id=t.id WHERE s.id=${session_id}`;
+      expect(pair).toEqual({generated_title:title,context_title:title,title,task_generated:title});
+    }
+  });
+  it('names sync-only sessions from the first real redacted request and repairs legacy placeholders on verification', async()=>{
+    const native_id=randomUUID(), fingerprint='b'.repeat(64);
+    const send=(data:object)=>sync.POST(req({native_id,fingerprint,...data}));
+    const messages=[
+      {external_id:'env',role:'user',content:'<environment_context>private</environment_context>'},
+      {external_id:'response',role:'assistant',content:'Ignored'},
+      {external_id:'prompt',role:'user',content:'Check  password=secret123 now'},
+      {external_id:'later',role:'user',content:'Later prompt'},
+    ];
+    const {session_id}=await (await send({messages})).json();
+    const pair=async()=> (await raw`SELECT s.title, t.title AS task, t.id FROM sessions s JOIN tasks t ON t.id=s.task_id WHERE s.id=${session_id}`)[0];
+    const named=await pair();
+    expect(named).toMatchObject({title:'Check password=<REDACTED> now',task:'Check password=<REDACTED> now'});
+    await raw`UPDATE sessions SET title='Codex session', generated_title=NULL WHERE id=${session_id}`;
+    await raw`UPDATE tasks SET title='Codex session', generated_title=NULL, external_key=NULL WHERE id=${named.id}`;
+    const verify={messages:[],expected_ids:messages.map(m=>m.external_id),expected_hash:hash(JSON.stringify(messages.map(m=>[m.external_id,m.role,m.content])))};
+    expect((await send(verify)).status).toBe(200);
+    expect(await pair()).toEqual(named);
+    await raw`UPDATE sessions SET title='Owner label' WHERE id=${session_id}`;
+    expect((await send({messages})).status).toBe(200);
+    expect(await pair()).toEqual({...named,title:'Owner label'});
+  });
+  it('promotes a provisional name on a later batch without renaming a shared task', async()=>{
+    const key={native_id:randomUUID(),run_id:randomUUID()};
+    const initial=await (await start(run,{...key,title:'Codex session'})).json();
+    expect(initial.title).toMatch(/^Codex #[a-f0-9]{8}$/);
+    await raw`INSERT INTO sessions(id,title,task_id) VALUES ('extra','Other thread',${initial.task_id})`;
+    const response=await sync.POST(req({...key,fingerprint:'c'.repeat(64),messages:[{external_id:'first',role:'user',content:'Other thread'}]}));
+    expect(response.status).toBe(200);
+    expect((await start(run,key)).status).toBe(200);
+    expect((await raw`SELECT title FROM sessions WHERE id=${initial.session_id}`)[0].title).toBe('Other thread 2');
+    expect((await raw`SELECT title FROM tasks WHERE id=${initial.task_id}`)[0].title).toBe(initial.title);
   });
   it('generates task names and summaries but preserves human naming and consolidated tasks',async()=>{
     expect((await start(run,{title:'Implement shared goals',summary:'Read parent goals safely'})).status).toBe(200);

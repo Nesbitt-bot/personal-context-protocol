@@ -74,7 +74,7 @@ describe.skipIf(!enabled)('session JSON file transfer (disposable database)', ()
     expect(imported.status).toBe(200);
     expect(imported.body).toMatchObject({ imported: 3, skipped: 0, metadata_initialized: true });
     const roundTrip = await call('GET', 'target');
-    expect(roundTrip.body).toEqual({ ...source, sid: 'target', messages: source.messages.map((m, i) => ({ ...m, ordinal: i + 1 })) });
+    expect(roundTrip.body).toEqual({ ...source, title: `${source.title} 2`, sid: 'target', messages: source.messages.map((m, i) => ({ ...m, ordinal: i + 1 })) });
     expect((await call('POST', 'target', source)).body).toMatchObject({ imported: 0, skipped: 3, metadata_initialized: false });
     expect((await call('POST', 'source', source)).body).toMatchObject({ imported: 0, skipped: 3 });
     expect((await call('GET', 'source')).body).toEqual(source);
@@ -93,7 +93,7 @@ describe.skipIf(!enabled)('session JSON file transfer (disposable database)', ()
     expect(imported.body).toMatchObject({ imported: 601, metadata_initialized: false });
     const result = (await call('GET', 'target')).body;
     expect(result.messages).toHaveLength(604);
-    expect(result.title).toBe(source.title); expect(result.summary).toBe(source.summary);
+    expect(result.title).toBe(`${source.title} 2`); expect(result.summary).toBe(source.summary);
   });
 
   it('requires browser ownership and CSRF, and never accepts agent credentials', async () => {

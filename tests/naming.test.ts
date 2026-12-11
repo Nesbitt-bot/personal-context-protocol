@@ -44,6 +44,12 @@ describe('naming', () => {
       expect(generateUniqueTitle('Research', ['research'])).toBe('Research 2');
     });
 
+    it('reserves space for suffixes without splitting a character or reusing a truncated name', () => {
+      const stem = 'a'.repeat(197);
+      const name = stem + '\u{10400}b';
+      expect(generateUniqueTitle(name, [name, `${stem} 2`], DEFAULT_SESSION_TITLE, 200)).toBe(`${stem} 3`);
+    });
+
     it('normalizes an AI-suggested duplicate session title', () => {
       expect(
         generateUniqueTitle('  Route B Build Prompt ', ['Route B Build Prompt']),
