@@ -13,22 +13,6 @@ import type { RowContext, ViewMode } from './types';
 /** Sentinel for the "Unassigned" pseudo-category (which has no topic id). */
 export const UNASSIGNED_GROUP_KEY = '__unassigned__';
 
-/** Column legend shared by every view (list, category, project). */
-export function BoardHeader() {
-  return (
-    <div className="mb-1 flex items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-800 dark:text-slate-500">
-      <span className="w-[18px] shrink-0" />
-      <span className="min-w-0 flex-1">Task</span>
-      <span className="hidden w-40 shrink-0 sm:block">Project</span>
-      <span className="w-24 shrink-0">Due</span>
-      <span className="hidden w-10 shrink-0 text-center sm:block">Urgent</span>
-      <span className="hidden w-14 shrink-0 sm:block">Progress</span>
-      <span className="hidden w-10 shrink-0 text-center sm:block">Sessions</span>
-      <span className="hidden w-24 shrink-0 text-right sm:block">Updated</span>
-    </div>
-  );
-}
-
 export function TaskBranch(props: {
   item: TaskItem;
   depth: number;
@@ -155,7 +139,7 @@ function Group(props: {
 }) {
   const { roots, children, collapsedMap, selectedId, ctx } = props;
   return (
-    <details open className="group rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <details open className="group rounded-md bg-white ring-1 ring-inset ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
       <GroupSummary
         title={props.title}
         icon={props.icon}
@@ -167,7 +151,7 @@ function Group(props: {
         categoryId={props.categoryId}
         onDropCategory={props.onDropCategory}
       />
-      <div className="px-2 pb-2">
+      <div className="pb-2">
         {roots.length === 0 && <p className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No tasks.</p>}
         {roots.map((root) => (
           <TaskBranch key={root.id} item={root} depth={0} collapsedMap={collapsedMap} selectedId={selectedId} children={children} ctx={ctx} />

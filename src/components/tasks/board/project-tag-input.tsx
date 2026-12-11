@@ -1,5 +1,7 @@
 'use client';
 
+import { CellMenu } from './board-columns';
+
 import { useState } from 'react';
 import { GitBranch, Plus, Star, X } from 'lucide-react';
 import type { TaskItem, TaskProjectRef } from '@/lib/task-types';
@@ -111,7 +113,7 @@ export function ProjectTagInput({ task, projects, onSave, onCreate, busy }: {
     <div className="relative shrink-0">
       <button
         type="button"
-        className="inline-flex w-40 items-center gap-1 rounded-md border border-transparent px-2 py-1 text-xs text-slate-500 hover:border-slate-200 hover:text-slate-700 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-200"
+        className="inline-flex w-full items-center gap-1 rounded-md border border-transparent px-2 py-1 text-xs text-slate-500 hover:border-slate-200 hover:text-slate-700 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-200"
         onClick={(e) => {
           e.stopPropagation();
           if (open) setOpen(false);
@@ -126,7 +128,7 @@ export function ProjectTagInput({ task, projects, onSave, onCreate, busy }: {
       {open && (
         <>
           <button className="fixed inset-0 z-10 cursor-default" onClick={(e) => { e.stopPropagation(); setOpen(false); }} aria-label="Close project editor" tabIndex={-1} type="button" />
-          <div className="absolute right-0 top-full z-20 mt-1 w-80 rounded-md border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
+          <CellMenu className="w-80 p-2">
             {selected.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-1">
                 {selected.map((id) => (
@@ -188,7 +190,7 @@ export function ProjectTagInput({ task, projects, onSave, onCreate, busy }: {
                 {!q && suggestions.length === 0 && <p className="px-2 py-1.5 text-xs text-slate-400">No projects yet — type a name to create one.</p>}
               </div>
             )}
-          </div>
+          </CellMenu>
         </>
       )}
     </div>

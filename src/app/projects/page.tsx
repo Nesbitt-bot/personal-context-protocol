@@ -8,7 +8,8 @@ import { diagnosticMessage, errorCause } from '@/lib/logging';
 import { fetchSignedInUser, SignedInUser, uiAuthHeaders } from '@/lib/client-auth';
 import type { BoardView, SortDir, TaskItem, TaskSortKey } from '@/lib/task-types';
 import { BoardToolbar } from '@/components/tasks/board/board-toolbar';
-import { BoardGroups, BoardHeader, TaskBranch, UNASSIGNED_GROUP_KEY } from '@/components/tasks/board/board-groups';
+import { BoardGroups, TaskBranch, UNASSIGNED_GROUP_KEY } from '@/components/tasks/board/board-groups';
+import { BoardColumns, BoardTable } from '@/components/tasks/board/board-columns';
 import { buildForest, isDescendant, siblingKey } from '@/components/tasks/board/forest';
 import type { CreateProjectInput, DropZone, RowContext, ViewMode } from '@/components/tasks/board/types';
 import { TaskDetailDrawer } from '@/components/tasks/detail/task-detail-drawer';
@@ -318,40 +319,40 @@ export default function ProjectsPage() {
                   {tasks.length === 0 ? (
                     <p className="text-sm text-slate-500 dark:text-slate-400">No tasks yet.</p>
                   ) : (
-                    <>
-                      <BoardHeader />
-                      <div className="space-y-1">
-                        {view === 'list' ? (
-                          activeTasks.length === 0 ? (
-                            <p className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No active tasks.</p>
+                    <BoardColumns key={board.board.id} storageKey={`pcp_board_columns:${user.user_id}:${board.board.id}`}>
+                      <BoardTable>
+                        <div className="space-y-1">
+                          {view === 'list' ? (
+                            activeTasks.length === 0 ? (
+                              <p className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No active tasks.</p>
+                            ) : (
+                              activePageTasks.map((t) => <TaskBranch key={t.id} item={t} depth={0} children={activeForest.children} collapsedMap={collapsed} selectedId={selectedId} ctx={ctx} />)
+                            )
                           ) : (
-                            activePageTasks.map((t) => <TaskBranch key={t.id} item={t} depth={0} children={activeForest.children} collapsedMap={collapsed} selectedId={selectedId} ctx={ctx} />)
-                          )
-                        ) : (
-                          <BoardGroups
-                            view={view}
-                            forest={activeForest}
-                            allTasks={activeTasks}
-                            categories={board.categories}
-                            collapsedMap={collapsed}
-                            selectedId={selectedId}
-                            selectedKey={selectedKey}
-                            ctx={ctx}
-                            onSelectCategory={(categoryId) => toggleSelect({ kind: 'category', id: categoryId })}
-                            onRenameCategory={renameCategory}
-                            onDropCategory={handleDropCategory}
-                          />
-                        )}
-                      </div>
+                            <BoardGroups
+                              view={view}
+                              forest={activeForest}
+                              allTasks={activeTasks}
+                              categories={board.categories}
+                              collapsedMap={collapsed}
+                              selectedId={selectedId}
+                              selectedKey={selectedKey}
+                              ctx={ctx}
+                              onSelectCategory={(categoryId) => toggleSelect({ kind: 'category', id: categoryId })}
+                              onRenameCategory={renameCategory}
+                              onDropCategory={handleDropCategory}
+                            />
+                          )}
+                        </div>
+                      </BoardTable>
                       {view === 'list' && <Pager total={activeForest.roots.length} page={activeSafePage} pages={activePages} onPage={setPage} />}
 
                       {archivedTasks.length > 0 && (
-                        <details className="mt-6 rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+                        <details className="mt-6 rounded-md bg-white pb-3 ring-1 ring-inset ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
                           <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
                             Archived ({archivedTasks.length})
                           </summary>
-                          <div className="p-3 pt-1">
-                            <BoardHeader />
+                          <BoardTable>
                             <div className="space-y-1">
                               {view === 'list' ? (
                                 archivedPageTasks.map((t) => <TaskBranch key={t.id} item={t} depth={0} children={archivedForest.children} collapsedMap={collapsed} selectedId={selectedId} ctx={ctx} />)
@@ -371,11 +372,11 @@ export default function ProjectsPage() {
                                 />
                               )}
                             </div>
-                            {view === 'list' && <Pager total={archivedForest.roots.length} page={archivedSafePage} pages={archivedPages} onPage={setArchivedPage} />}
-                          </div>
+                          </BoardTable>
+                          {view === 'list' && <Pager total={archivedForest.roots.length} page={archivedSafePage} pages={archivedPages} onPage={setArchivedPage} />}
                         </details>
                       )}
-                    </>
+                    </BoardColumns>
                   )}
                 </div>
               </div>
