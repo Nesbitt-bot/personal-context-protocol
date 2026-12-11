@@ -233,12 +233,31 @@ to each profile or session while syncing transcripts; the server stores sync set
 receipts and diagnostic codes.
 Plugin archives are published from version tags through GitHub Releases. Server
 changes deploy from `main` through the existing Jenkins pipeline. See the
-[Codex 0.4.4 release guide](releases/codex-0.4.4.md) for installation and limitations.
+[Codex 0.4.5 release guide](releases/codex-0.4.5.md) for installation and limitations.
 
-Codex 0.4.4 keeps model and reasoning unknown to PCP and retains browser-based device binding
+Codex 0.4.5 keeps model and reasoning unknown to PCP and retains browser-based device binding
 and safe marketplace replacement. The release installer starts login;
 a signed-in user approves the device, and the plugin stores its private credential
 without manual copying. Existing connections survive upgrades. Marketplace-only
 installs can run `pcp-instance.mjs login --base <PCP-origin>` from the plugin bundle.
 The standalone `pcp-sync.mjs` helper supports browser pairing, verified upload,
 and owner-authorized transcript handoff without an editor plugin.
+
+### Plugin update alerts
+
+Open **Settings > Connections**. Starting in PCP 0.4.20, an **Outdated** badge
+and a download link appear when a plugin or standalone helper last reported a
+version below the release advertised by your PCP server. An offline instance
+can still show the badge. Manual credentials, expired or disconnected instances,
+and connections that have never reported a version are excluded.
+
+For push alerts, open **Settings > Bark notifications**, choose **Edit** on
+each phone that should receive them, select **Plugin update available**, and
+click **Save device**. The next outdated check-in creates one alert per instance
+and release, shared across subscribed devices. Publishing a GitHub tag alone
+does not change the version advertised by the server.
+
+Updates are manual. Follow the download link, verify and install the package,
+then restart Codex or the helper. The badge clears after the updated instance
+checks in. For example, a connection reporting 0.4.4 will show **Download 0.4.5**
+when the server recommends 0.4.5.

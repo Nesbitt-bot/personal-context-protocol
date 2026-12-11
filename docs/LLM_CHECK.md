@@ -715,3 +715,18 @@ Append what this round actually did below:
 - Unrelated task-version, launch and notification work is excluded from the
   staged export. No production data, credentials or deployment ports changed
   during local verification. Remote publication is verified separately.
+
+## 2026-12-11: Plugin update alerts (PCP 0.4.20 / Codex 0.4.5)
+
+- Verified the Outdated badge, release URL, per-device Bark checkbox and
+  badge removal after an upgraded check-in in a local production build.
+  PostgreSQL tests covered concurrent check-ins, account isolation, multiple
+  recipients and suppression after upgrade. The Bark transport was stubbed.
+- Jenkins #40 failed at startup because the runtime image omitted migrations
+  035 through 037. Restored those files from the deployed revision, then
+  added migration packaging and verification to the image build.
+- GitHub push `fc3f9ee` triggered Jenkins #41 (SUCCESS). The build passed
+  typecheck, 400 unit tests, 96 database tests, plugin tests, storage checks,
+  backup, deployment and channel sync. Verified the runtime image contains
+  all three migrations, PostgreSQL recorded them, and the public health
+  endpoint reported 0.4.20 at the same revision.

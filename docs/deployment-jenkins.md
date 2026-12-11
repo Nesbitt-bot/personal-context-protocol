@@ -50,6 +50,8 @@ deployment and channel-plugin sync for that revision (including rebuilds).
 2. Build the builder target with `npm run build`, then run TypeScript checks
    and all Vitest suites in bounded containers.
 3. Build the production image without runtime credentials in its context.
+   The runtime stage copies `drizzle/*.sql` and checks that the migration
+   files referenced by `scripts/deploy-init.js` are present before deployment.
 4. Dump the existing local database and validate its archive before any
    container recreation. Backups remain under
    `/var/lib/jenkins/backups/personal-context-protocol/` inside the agent.

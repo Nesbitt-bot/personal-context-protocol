@@ -19,6 +19,10 @@ those local values. Provider credentials are never stored here.
 stores protocol/version/platform/capabilities, applied revision, config state,
 an unknown effective model, unresolved sync count, and up to 50 structured diagnostic
 codes. Returns desired config/revision, bound device ID and recommended release.
+`release.update_available` is true for a plugin or helper reporting a version
+below `release.version`. The browser list exposes `outdated` from the last
+report, independently of presence. See [plugin update alerts](readme.md#plugin-update-alerts)
+for the per-device `plugin.outdated` subscription and check-in timing.
 Plugin reports cannot mutate desired config. Invalid reports return 400; unknown
 applied revisions return 409. All responses containing settings are no-store.
 
