@@ -10,7 +10,7 @@ import type { BoardView, SortDir, TaskItem, TaskSortKey } from '@/lib/task-types
 import { BoardToolbar } from '@/components/tasks/board/board-toolbar';
 import { BoardGroups, TaskBranch, UNASSIGNED_GROUP_KEY } from '@/components/tasks/board/board-groups';
 import { BoardColumns, BoardTable } from '@/components/tasks/board/board-columns';
-import { buildForest, isDescendant, siblingKey } from '@/components/tasks/board/forest';
+import { splitBranches, isDescendant, siblingKey } from '@/components/tasks/board/forest';
 import type { CreateProjectInput, DropZone, RowContext, ViewMode } from '@/components/tasks/board/types';
 import { TaskDetailDrawer } from '@/components/tasks/detail/task-detail-drawer';
 
@@ -251,15 +251,11 @@ export default function ProjectsPage() {
   }
 
   const tasks = board?.tasks ?? [];
-  const activeTasks = tasks.filter((t) => !t.completed);
-  const archivedTasks = tasks.filter((t) => t.completed);
-
-  const activeForest = buildForest(activeTasks);
+  const {activeTasks,archivedTasks,activeForest,archivedForest}=splitBranches(tasks);
   const activePages = Math.max(1, Math.ceil(activeForest.roots.length / PAGE_SIZE));
   const activeSafePage = Math.min(Math.max(1, page), activePages);
   const activePageTasks = activeForest.roots.slice((activeSafePage - 1) * PAGE_SIZE, activeSafePage * PAGE_SIZE);
 
-  const archivedForest = buildForest(archivedTasks);
   const archivedPages = Math.max(1, Math.ceil(archivedForest.roots.length / PAGE_SIZE));
   const archivedSafePage = Math.min(Math.max(1, archivedPage), archivedPages);
   const archivedPageTasks = archivedForest.roots.slice((archivedSafePage - 1) * PAGE_SIZE, archivedSafePage * PAGE_SIZE);

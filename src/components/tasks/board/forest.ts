@@ -5,7 +5,7 @@ export interface Forest {
   children: Map<string, TaskItem[]>;
 }
 
-/** Build a forest from a flat task list, preserving server order. Orphans (parent not in the list) become roots. */
+/** Preserve server order within each completion group. Orphans become roots. */
 export function buildForest(tasks: TaskItem[]): Forest {
   const ids = new Set(tasks.map((t) => t.id));
   const children = new Map<string, TaskItem[]>();
@@ -17,7 +17,32 @@ export function buildForest(tasks: TaskItem[]): Forest {
     }
   }
   const roots = tasks.filter((t) => !t.parent_id || !ids.has(t.parent_id));
+  for (const list of children.values()) list.sort((a,b)=>Number(a.completed)-Number(b.completed));
   return { roots, children };
+}
+
+/** A branch stays on the active board while any descendant is open. */
+export function splitBranches(tasks:TaskItem[]) {
+  const {roots,children}=buildForest(tasks);
+  const active=new Set<string>();
+  const parents=new Map(tasks.map(t=>[t.id,t.parent_id]));
+  for(const task of tasks) {
+    if(task.completed)continue;
+    let id:string|null=task.id;
+    while(id && !active.has(id)) {
+      active.add(id);
+      id=parents.get(id) ?? null;
+    }
+  }
+  const activeForest={roots:roots.filter(t=>active.has(t.id)),children};
+  const archivedForest={roots:roots.filter(t=>!active.has(t.id)),children};
+  const stack=[...activeForest.roots];
+  while(stack.length){
+    const t=stack.pop()!;
+    active.add(t.id);
+    stack.push(...children.get(t.id) ?? []);
+  }
+  return {activeForest,archivedForest,activeTasks:tasks.filter(t=>active.has(t.id)),archivedTasks:tasks.filter(t=>!active.has(t.id))};
 }
 
 /** Stable key for sibling reordering: same parent, or same top-level category. */
