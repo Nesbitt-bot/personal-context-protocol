@@ -34,7 +34,9 @@ LABEL org.opencontainers.image.title="personal-context-protocol" \
 
 COPY package.json package-lock.json VERSION ./
 COPY scripts/project-version.js scripts/runtime-check.js scripts/deploy-init.js scripts/notification-worker.js ./scripts/
-COPY drizzle/030_notifications.sql drizzle/031_connections.sql drizzle/032_notification_history.sql drizzle/033_notification_devices.sql ./drizzle/
+COPY drizzle/*.sql ./drizzle/
+# Fail the image build if a startup migration is absent from the runtime stage.
+RUN node -e "const fs = require('node:fs'); for (const file of fs.readFileSync('scripts/deploy-init.js', 'utf8').match(/drizzle\/[\w.-]+\.sql/g) || []) fs.accessSync(file)"
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY deploy/jenkins/verify_runtime.js ./deploy/jenkins/verify_runtime.js
