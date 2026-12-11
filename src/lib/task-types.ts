@@ -93,12 +93,25 @@ export interface TaskResource {
   created_at: string;
 }
 
+export interface TaskVersion {
+  id: string;
+  task_id: string;
+  action: string;
+  actor: string;
+  changed_fields: Record<string, { before?: unknown; after?: unknown }>;
+  before_snapshot: Record<string, unknown> | null;
+  after_snapshot: Record<string, unknown> | null;
+  reverted_version_id: string | null;
+  created_at: string;
+}
+
 export interface TaskDetail {
   task: TaskItem;
   categories: TaskCategory[];
   projects: TaskProjectRef[];
   sessions: TaskSession[];
   resources: TaskResource[];
+  versions?: TaskVersion[];
 }
 
 const UNASSIGNED = '￿';

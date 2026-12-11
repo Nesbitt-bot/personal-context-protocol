@@ -373,7 +373,7 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
             <ResourcesPanel resources={detail.resources} onAdd={addResource} onRemove={removeResource} busy={busy} />
           </section>
 
-          <section>
+          {detail.versions && <section>
             <div className="mb-2 flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Version history</h2>
               <span className="text-xs text-slate-500 dark:text-slate-400">{detail.versions.length} changes</span>
@@ -409,7 +409,7 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
                 </article>
               ))}
             </div>
-          </section>
+          </section>}
 
           <footer className="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-800">
             <button
