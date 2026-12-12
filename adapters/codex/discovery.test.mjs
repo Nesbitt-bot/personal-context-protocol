@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, realpath, rm, symlink, unlink } from 'node:fs/promises';
+import { appendFile, mkdtemp, realpath, rm, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { atomic, json } from './lib/instance.mjs';
 import { configureRecovery, recoverLaunches } from './lib/discovery.mjs';
+import { refreshActivity, trackActivity } from './lib/bound-presence.mjs';
 import { lifecycleFile, runLifecycle } from './lib/lifecycle.mjs';
 
 const id='01a26797-4086-7f02-919f-aa29fb245140';
@@ -33,7 +34,7 @@ async function fixture(t){
   };
   const scan=(policy=settings,send=request,repo=git)=>recoverLaunches(cfg,policy,send,{git:repo,candidates:()=>[{id,owner,path}]});
   const state=()=>json(lifecycleFile(cfg,id),null);
-  return {cfg,settings,owner,enable,write,name,scan,calls,state,request};
+  return {cfg,settings,owner,path,enable,write,name,scan,calls,state,request};
 }
 
 test('a new live thread waits for its name, registers under its repository and verifies sync once',linux,async t=>{
@@ -46,6 +47,28 @@ test('a new live thread waits for its name, registers under its repository and v
   assert.equal(f.calls.at(-1).expected_ids.length,1);
   assert.equal((await f.state()).taskId,'tsk_child');
   assert.equal((await json(join(f.cfg.stateDir,'receipts',id+'.json'))).turns,1);
+});
+
+test('late discovery shows an in-flight turn without overriding a real Stop',linux,async t=>{
+  const f=await fixture(t);
+  await f.enable();await f.name();await f.write();
+  const marker=type=>appendFile(f.path,JSON.stringify({type:'event_msg',timestamp:new Date(Date.now()-5000),payload:{type}})+'\n');
+  const heartbeat=async()=>{
+    await refreshActivity(f.cfg,id,f.settings,async(_,opts)=>{
+      f.calls.push(JSON.parse(opts.body));
+      return Response.json({lease_accepted:true});
+    });
+    return f.calls.at(-1).lease.activity;
+  };
+  await marker('task_started');
+  await f.scan();
+  assert.equal(await heartbeat(),'working');
+  await marker('task_complete');
+  assert.equal(await heartbeat(),'idle');
+  await marker('turn_started');
+  assert.equal(await heartbeat(),'working');
+  await trackActivity(f.cfg,{session_id:id,hook_event_name:'Stop',turn_id:'turn-2'},f.path);
+  assert.equal(await heartbeat(),'idle');
 });
 
 test('recovery requires local opt-in, matching upload scope, fresh checkout metadata and live owner',linux,async t=>{
