@@ -11,13 +11,22 @@ import { repositoryKey } from './launch.mjs';
 
 const validId=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || '');
 export const lifecycleFile=(cfg,id)=>join(cfg.stateDir,'lifecycle',`${id}.json`);
+export function resumeMarker(prompt) {
+  const match=/^PCP-RESUME (ses_[\w-]{1,128})(?: (tsk_[\w-]{1,128}|-) ([a-f0-9]{64}))?$/.exec(prompt?.trim());
+  if(match)return {source:match[1],parent:match[2]==='-'?undefined:match[2],revision:match[3]};
+}
 export async function metadata(cfg,hook) {
   const title = taskTitle(hook.task_title) || await threadTitle(cfg, hook.session_id);
   let rows=[];
   if(hook.transcript_path) rows=parseTranscript(await readFile(await source(cfg,hook),'utf8'),hook.session_id);
   const prompts=rows.filter(r=>r.role==='user').map(r=>r.content);
   if(hook.prompt?.trim())prompts.push(redactSecrets(hook.prompt).text.trim());
-  if(!prompts.length)return {title};
+  const marker=resumeMarker(prompts[0]);
+  if (marker) {
+    while(resumeMarker(prompts[0]))prompts.shift();
+    return {marker,summary:prompts.length?`Request: ${prompts.at(-1).slice(0,1800)}`:undefined};
+  }
+  if(!prompts.length)return {title:hook.task_title?title:undefined};
   const first=prompts[0].replace(/\s+/g,' ').trim();
   return {title,summary:`Request: ${first.slice(0,1800)}${prompts.length>1?`\nLatest request: ${prompts.at(-1).slice(0,1800)}`:''}`};
 }
@@ -39,7 +48,7 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
     if(!poll && !starting && ['closed','blocked'].includes(state?.status))return;
     const owner=starting ? recover?.owner ?? await findThreadWriter(id) : state?.owner;
     if(!state || (starting && ['closed','blocked'].includes(state.status))) {
-      state={runId:randomUUID(),baseUrl:cfg.baseUrl,instanceId:cfg.instanceId,status:'starting',owner,transcript_path:hook.transcript_path};
+      state={runId:randomUUID(),baseUrl:cfg.baseUrl,instanceId:cfg.instanceId,status:'starting',owner,transcript_path:hook.transcript_path,resume:state?.resume,seenRevision:state?.seenRevision};
     }
     if(owner && state.owner && owner.fd!==state.owner.fd && await confirmWriter(state.owner))throw Error('LOCAL_SESSION_ALREADY_ACTIVE');
     if(owner)state.owner=owner;
@@ -68,13 +77,19 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
         await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'end'},request);
         state.status='closed';state.context=null;delete state.lastError;await atomic(file,JSON.stringify(state));return state;
       }
-      const meta=await metadata(cfg,current);
+      const {marker,...meta}=await metadata(cfg,current);
+      const submitted=resumeMarker(hook.prompt);
+      if(submitted && (submitted.source!==marker?.source || (state.remoteId && state.resume?.source!==submitted.source)))throw Error('FRESH_SESSION_REQUIRED');
+      if(marker && !state.remoteId && !state.resume){
+        state.resume=marker;
+        await atomic(file,JSON.stringify(state));
+      }
       // Do not publish an empty thread to older servers that accept placeholders.
-      if (!meta.title && !state.remoteId) {
+      if (!meta.title && !state.remoteId && !state.resume) {
         const receipt=await json(join(cfg.stateDir,'receipts',`${id}.json`),null);
         if (receipt?.instance_id!==cfg.instanceId || receipt?.baseUrl!==cfg.baseUrl) return {...state,needsTitle:true};
       }
-      const launch=state.remoteId?{}:{project_key:state.projectKey,parent_native_id:state.parentNativeId};
+      const launch=state.remoteId?{}:state.resume?{resume_from:state.resume.source,expected_parent:state.resume.parent}:{project_key:state.projectKey,parent_native_id:state.parentNativeId};
       const result=await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'start',...launch,...meta},request);
       Object.assign(state,{externalKey:result.external_key,remoteId:result.session_id,taskId:result.task_id,expiresAt:result.lease.expires_at});
       if(state.status!=='closing')state.status='active';

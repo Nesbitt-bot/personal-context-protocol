@@ -1,5 +1,8 @@
 # Install PCP adapters and resume work
 
+For enrolled Codex devices use [child-task resume](session-lifecycle.md#resume-on-another-device).
+The SSH and manager recipes below are legacy alternatives for native access or export.
+
 Choose the provider under `adapters/` in the PCP checkout. Preserve the existing provider plugin ID, device ID and token file when upgrading. Start a fresh provider process after installing updated hooks.
 
 | Provider | Installation |

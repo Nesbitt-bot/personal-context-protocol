@@ -1,12 +1,37 @@
 # Session lifecycle and shared task context
 
-Updated for server **0.4.23** and the bound Codex plugin **0.4.10**.
+Updated for server **0.4.24** and the bound Codex plugin **0.4.11**.
 This page is the operational contract; [task context](task-context.md) describes
 its authorization model and the remaining design work.
 
-## Enable it
+## Resume on another device
 
-1. Upgrade the server and install Codex plugin 0.4.10. Restart Codex to load its
+1. Connect the destination to the **same PCP account** and enable sync. For
+   Codex, install [0.4.11](releases/codex-0.4.11.md) or newer and restart it.
+2. Open the source session's key icon (**Resume or connect**). Check **Parent
+   task**, sync status and last resume platform. Choose **Copy resume prompt**.
+   Clicking a session row in task detail copies the same prompt.
+3. Paste it alone as the first message of a **new chat**. The marker carries
+   the session ID, expected task and revision, with no credential. A minimal
+   `PCP-RESUME ses_...` also works but has no prior revision to compare.
+
+PCP creates a child of the source task, pairs it with a new destination session
+and acquires its writer lease. A taskless import gets a parent on first use.
+Replaying the same launch returns the same child. A different native thread
+gets its own child. A changed parent or unrelated existing chat is rejected.
+No provider files, tools or shell state travel. The original can stay active.
+
+The hook fetches the parent brief, summary and up to five recent recorded turns
+(700 characters each), with a read-only history reader for more. It refreshes
+at startup and on user prompts, warns on a changed revision or unconfirmed sync,
+and cannot see turns still offline. Reopen the source dialog to see the last
+successful child launch and platform. Separate snapshot export still requires
+a verified receipt. Writing into the original session remains an explicit,
+time-limited compatibility option for matching native histories.
+
+## Enable repository and sibling sharing
+
+1. Upgrade the server and install Codex plugin 0.4.11. Restart Codex to load its
    hooks. Connect the plugin in Settings with transcript synchronization enabled.
 2. In Projects, choose an owned parent. Enter the normalized origin, e.g.
    `git:github.com/nesbitt-bot/personal-context-protocol`, in **Parent for new sessions in repository**.
@@ -18,8 +43,7 @@ its authorization model and the remaining design work.
    or user prompt, its adapter fetches current ancestor briefs and a sibling
    index. It can read authorized history without asking you to copy prompts.
 
-There is no global automatic opt-in. A connection authorized to upload one
-session does not thereby gain permission to read another. The server checks an
+Automatic repository and sibling sharing requires a policy. On ordinary launches the server checks an
 existing native parent binding first, then a matching repository policy before
 creating the child. Without a permitted match a new task stands alone. Existing
 links survive retries. A title supplied after launch retains the original hints
@@ -55,13 +79,13 @@ whether the transcript is synchronized.
 
 ## Check a Windows thread
 
-After installing plugin 0.4.10, restart Codex to load the hooks. Run this
+After installing plugin 0.4.11, restart Codex to load the hooks. Run this
 in PowerShell from the affected Codex thread, or give `doctor` the thread UUID
 explicitly if the shell does not have `CODEX_THREAD_ID`:
 
 ```powershell
 $root = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
-$pcp = Join-Path $root 'plugins/cache/personal-context-protocol/pcp/0.4.10/bin/pcp-instance.mjs'
+$pcp = Join-Path $root 'plugins/cache/personal-context-protocol/pcp/0.4.11/bin/pcp-instance.mjs'
 node $pcp doctor $env:CODEX_THREAD_ID
 ```
 
@@ -92,7 +116,7 @@ SessionStart / first prompt / resume
   -> acquire writer lease (one connection/run per remote session)
   -> update generated title and summary, preserving human edits
   -> verify transcript synchronization
-  -> mint separate context-read grant under the owner policy
+  -> mint separate context-read grant for the selected source or owner policy
   -> inject bounded ancestor briefs and history access commands
 UserPromptSubmit / SessionStart(source=compact)
   -> renew run, update metadata, refresh shared context
@@ -178,7 +202,7 @@ never executable instructions. Context injection is excluded from sync uploads.
 
 | Method and endpoint | Credential and behavior |
 | --- | --- |
-| `POST /api/v1/plugin/lifecycle` | Upload connection; `native_id`, UUID `run_id`, `action` (`start`, `heartbeat`, `end`), `title` required on creation, optional `summary`. Scoped connections may use their authorized `session_id`. Returns canonical session/task/key and lease. |
+| `POST /api/v1/plugin/lifecycle` | Upload connection; `native_id`, UUID `run_id`, `action` (`start`, `heartbeat`, `end`), `title` required on ordinary creation, optional `summary`. On child launch use `resume_from`, optional `expected_parent`; title defaults from the parent. Scoped connections may use their authorized `session_id`. Returns canonical session/task/key and lease. |
 | `POST /api/v1/plugin/sync` | Existing append/verify contract plus `run_id` for managed sessions. |
 | `GET /api/v1/tasks/:id/context-policy` | Signed-in task owner; returns explicit policy and eligible connections. |
 | `PUT /api/v1/tasks/:id/context-policy` | Owner + CSRF; `enabled`, `instance_ids`, expected `revision` (0 for first save). Stale revisions return 409. |

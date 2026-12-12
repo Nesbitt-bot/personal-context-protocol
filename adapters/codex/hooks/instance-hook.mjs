@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { runLifecycle } from '../lib/lifecycle.mjs';
+import { runLifecycle, resumeMarker } from '../lib/lifecycle.mjs';
 import { refreshContext, hookContext } from '../lib/context.mjs';
 import { load, json } from '../lib/instance.mjs';
 import { track } from '../lib/transcript.mjs';
@@ -21,7 +21,16 @@ export async function instanceHook(payload) {
   if(!settings){await cycle(config);settings=await json(join(config.stateDir,'settings.json'),null);}
   config.instanceId=settings?.instance_id;config.deviceId=settings?.device_id;
   if(settings?.config?.sync_enabled || payload.hook_event_name==='SessionEnd') {
-    const state=await runLifecycle(config,{...payload,transcript_path:transcriptPath});
+    let state;
+    try {
+      state=await runLifecycle(config,{...payload,transcript_path:transcriptPath});
+      if(!state && resumeMarker(payload.prompt))throw Error('RESUME_BUSY');
+    } catch(error) {
+      if(!resumeMarker(payload.prompt) && error.code!=='SESSION_LOCKED')throw error;
+      const systemMessage=error.code==='SESSION_LOCKED'?'PCP sync paused: another run holds the session writer lock.':'PCP resume incomplete. Check the connection and parent task, then use a fresh chat. Do not assume source history was loaded.';
+      process.stdout.write(JSON.stringify({systemMessage})+'\n');
+      return true;
+    }
     if(state?.needsTitle && payload.hook_event_name==='UserPromptSubmit') {
       const cli=fileURLToPath(new URL('../bin/pcp-title.mjs',import.meta.url));
       const quote=s=>`'${s.replaceAll("'","'\\''")}'`;
@@ -34,7 +43,7 @@ export async function instanceHook(payload) {
         if(output)process.stdout.write(JSON.stringify(output)+'\n');
       }catch { process.stdout.write(JSON.stringify({systemMessage:'PCP shared context is unavailable; do not assume previous inherited goals are current.'})+'\n'); }
     }
-  }
+  } else if(resumeMarker(payload.prompt))process.stdout.write(JSON.stringify({systemMessage:'PCP resume unavailable: enable sync on this device.'})+'\n');
   await refreshAllActivity(config);
   if (payload.hook_event_name==='Stop') await cycle(config);
   return true;

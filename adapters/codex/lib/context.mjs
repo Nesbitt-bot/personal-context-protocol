@@ -17,15 +17,22 @@ export async function refreshContext(cfg,id,request=fetch) {
     const grant=await call(cfg,'context-grants',{native_id:id,run_id:state.runId},request);
     const hadContext=Boolean(state.context);
     state.context=null;await atomic(file,JSON.stringify(state));
-    if(!grant.enabled)return hadContext?{enabled:false}:undefined;
+    if(!grant.enabled)return hadContext||state.resume?{enabled:false}:undefined;
     const manifest=await readContext(cfg,grant.access_token,'/api/v1/agent/context',request);
+    const source=manifest.continuation;
+    if(state.resume && source?.source_id!==state.resume.source)throw Error('RESUME_SOURCE_UNAVAILABLE');
+    if(source){
+      const previous=state.seenRevision ?? state.resume?.revision;
+      manifest.stale=Boolean(previous && source.revision!==previous);
+      state.seenRevision=source.revision;
+    }
     state.context={token:grant.access_token,expires_at:grant.expires_at};await atomic(file,JSON.stringify(state));
     return manifest;
   });
 }
 export function hookContext(event,id,manifest) {
   if(!manifest)return;
-  if(manifest.enabled===false)return {hookSpecificOutput:{hookEventName:event,additionalContext:'<pcp_context>Shared context access is now disabled. Previously inherited briefs may be stale; do not rely on them as current goals or attempt history reads.</pcp_context>'}};
+  if(manifest.enabled===false)return {systemMessage:'PCP context unavailable. Local history may be out of date.',hookSpecificOutput:{hookEventName:event,additionalContext:'<pcp_context>Shared context access is now disabled. Previously inherited briefs may be stale; do not rely on them as current goals or attempt history reads.</pcp_context>'}};
   const cli=fileURLToPath(new URL('../bin/pcp-context.mjs',import.meta.url));
   const shell=value=>`'${value.replaceAll("'","'\\''")}'`;
   // Bound automatically injected bytes, including titles and descriptions. The
@@ -36,7 +43,16 @@ export function hookContext(event,id,manifest) {
     `Read manifest (add --offset NEXT_OFFSET for another page): node ${shell(cli)} ${shell(id)}`,
     `Search authorized sources: node ${shell(cli)} ${shell(id)} --search 'query'`,
     `Read source history: node ${shell(cli)} ${shell(id)} SOURCE_SESSION_ID [AFTER_ORDINAL] [SNAPSHOT_ID]`,
-    'Briefs ordered from parent boundary to current task:'];
+  ];
+  const source=manifest.continuation;
+  const warnings=[];
+  if(source){
+    if(manifest.stale)warnings.push('PCP: local history was out of date. Loaded the latest recorded source context.');
+    if(source.state!=='synced')warnings.push('PCP: source sync is unconfirmed. Recent turns may be missing.');
+    lines.push(...warnings,'Resuming as a new child task. Identify the parent task and source for the user. Use the history command for earlier or truncated turns. Offline changes may be missing.',
+      JSON.stringify(source).replaceAll('<','\\u003c'));
+  }
+  lines.push('Briefs ordered from parent boundary to current task:');
   for(const brief of manifest.briefs || []) {
     const text=JSON.stringify(brief.publication?{...brief,description:undefined}:brief).replaceAll('<','\\u003c');
     if(lines.join('\n').length+text.length>6500){lines.push('Additional briefs omitted by budget; read the full manifest before relying on incomplete goals.');break;}
@@ -46,5 +62,5 @@ export function hookContext(event,id,manifest) {
   if(lines.join('\n').length+index.length<7800)lines.push(index);
   else lines.push('History index omitted by budget; use the manifest command for all authorized access points.');
   lines.push('</pcp_context>');
-  return {hookSpecificOutput:{hookEventName:event,additionalContext:lines.join('\n')}};
+  return {...(warnings.length?{systemMessage:warnings.join(' ')}:{}),hookSpecificOutput:{hookEventName:event,additionalContext:lines.join('\n')}};
 }
