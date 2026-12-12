@@ -47,6 +47,10 @@ export async function main(args = process.argv.slice(2)) {
     console.info('PCP instance connected; settings applied. Run watch for continuous synchronization.');return;
   }
   const cfg = await load(file);
+  if (command === 'doctor') {
+    const {diagnose}=await import('../lib/doctor.mjs');
+    console.info(JSON.stringify(await diagnose(cfg,positionals[1]||process.env.CODEX_THREAD_ID)));return;
+  }
   if (command === 'recover-workspace') {
     await configureRecovery(cfg,positionals[1]);
     console.info(`PCP workspace recovery: ${positionals[1]}.`);return;
@@ -69,7 +73,7 @@ export async function main(args = process.argv.slice(2)) {
     } catch (e) { await diagnostic(cfg,'HANDOFF_UNVERIFIED'); throw e; }
   }
   if (command === 'status') { const settings = await json(join(cfg.stateDir,'settings.json'),null); console.info(JSON.stringify({version:VERSION,revision:settings?.revision,diagnostics:await json(join(cfg.stateDir,'diagnostics.json'),[])}));return; }
-  throw Error('Use bind, enroll, once, watch, hook, status, recover-workspace on|off, or handoff --key SOURCE --output NEW_FILE');
+  throw Error('Use bind, enroll, once, watch, hook, status, doctor THREAD_ID, recover-workspace on|off, or handoff --key SOURCE --output NEW_FILE');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(()=>{
   console.error('PCP synchronization incomplete: Codex plugin / local check-in - configuration, authentication, or transcript verification failed; inspect instance diagnostics.');process.exitCode=1;

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomic, call, json, locked, diagnostic } from './instance.mjs';
-import { parseTranscript, source, syncTranscript, track } from './transcript.mjs';
+import { parseTranscript, receiptMatches, source, syncTranscript, track } from './transcript.mjs';
 import { trackActivity } from './bound-presence.mjs';
 import { findThreadWriter, writerIsLive } from './local-activity.mjs';
 import { redactSecrets } from './redact.mjs';
@@ -30,12 +30,13 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
     const file=lifecycleFile(cfg,id);
     let state=await json(file,null);
     if(recover && (state || !await confirmWriter(recover.owner)))return;
-    if(poll && state?.recovered && (state.baseUrl!==cfg.baseUrl || state.instanceId!==cfg.instanceId))return;
-    if(state && (state.baseUrl!==cfg.baseUrl || state.instanceId!==cfg.instanceId))state=null;
-    if(poll && state?.status==='active' && !state.owner)return; // Unknown process liveness: hooks renew; the server lease expires on crash.
+    if(state && (state.baseUrl!==cfg.baseUrl || state.instanceId!==cfg.instanceId)){
+      if(poll)return;
+      state=null;
+    }
     const starting=['SessionStart','UserPromptSubmit'].includes(hook.hook_event_name);
     if(poll && ['closed','blocked'].includes(state?.status))return;
-    if(!poll && !starting && state?.status==='closed')return;
+    if(!poll && !starting && ['closed','blocked'].includes(state?.status))return;
     const owner=starting ? recover?.owner ?? await findThreadWriter(id) : state?.owner;
     if(!state || (starting && ['closed','blocked'].includes(state.status))) {
       state={runId:randomUUID(),baseUrl:cfg.baseUrl,instanceId:cfg.instanceId,status:'starting',owner,transcript_path:hook.transcript_path};
@@ -49,18 +50,23 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
     }
     if(hook.transcript_path)state.transcript_path=hook.transcript_path;
     if(hook.task_title && state.status==='starting')state.taskTitle=taskTitle(hook.task_title);
-    if(state.status!=='releasing' && (hook.hook_event_name==='SessionEnd' || (poll && !await confirmWriter(state.owner))))state.status='closing';
+    // Windows has no /proc writer handle. Unknown liveness is not an end event.
+    if(state.status!=='releasing' && (hook.hook_event_name==='SessionEnd' || (poll && state.owner && !await confirmWriter(state.owner))))state.status='closing';
+    const current={...hook,task_title:state.taskTitle,transcript_path:state.transcript_path};
+    const checkChanges=poll && state.status==='active' && !state.owner;
+    if(checkChanges && !current.transcript_path)return;
     if(recover){
       state.recovered=true;
       await track(cfg,hook);
     }
-    await atomic(file,JSON.stringify(state));
+    if(!checkChanges)await atomic(file,JSON.stringify(state));
     if(recover)await trackActivity(cfg,hook,hook.transcript_path,async()=>owner);
-    const current={...hook,task_title:state.taskTitle,transcript_path:state.transcript_path};
     try {
+      // Leave idle leases to expire; a changed rollout must reacquire the same run.
+      if(checkChanges && await receiptMatches(cfg,current,state.remoteId))return;
       if(state.status==='releasing') {
         await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'end'},request);
-        state.status='closed';state.context=null;await atomic(file,JSON.stringify(state));return state;
+        state.status='closed';state.context=null;delete state.lastError;await atomic(file,JSON.stringify(state));return state;
       }
       const meta=await metadata(cfg,current);
       // Do not publish an empty thread to older servers that accept placeholders.
@@ -82,6 +88,7 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
         await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'end'},request);
         state.status='closed';state.context=null;
       }
+      delete state.lastError;
       await atomic(file,JSON.stringify(state));
       return state;
     }catch(error){
@@ -89,6 +96,9 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
       // A fenced run never starts a new run in the background. A deliberate
       // SessionStart/UserPromptSubmit is required after conflict resolution.
       if(['SESSION_RUN_ENDED','SESSION_LOCKED'].includes(error.code))state.status='blocked';
+      state.lastError=['SESSION_RUN_ENDED','SESSION_LOCKED','SESSION_OUTSIDE_CONNECTION_SCOPE',
+        'SESSION_READ_ONLY','INSTANCE_CREDENTIAL_REJECTED','SYNC_DISABLED','REMOTE_TRANSCRIPT_MISMATCH',
+        'MESSAGE_ID_CONTENT_CONFLICT'].includes(error.code)?error.code:'SYNC_FAILED';
       await atomic(file,JSON.stringify(state));
       await diagnostic(cfg,'SYNC_FAILED',id);throw error;
     }

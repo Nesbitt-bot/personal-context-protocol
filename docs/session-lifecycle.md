@@ -1,12 +1,12 @@
 # Session lifecycle and shared task context
 
-Updated for server **0.4.22** and the bound Codex plugin **0.4.9**.
+Updated for server **0.4.23** and the bound Codex plugin **0.4.10**.
 This page is the operational contract; [task context](task-context.md) describes
 its authorization model and the remaining design work.
 
 ## Enable it
 
-1. Upgrade the server and install Codex plugin 0.4.9. Restart Codex to load its
+1. Upgrade the server and install Codex plugin 0.4.10. Restart Codex to load its
    hooks. Connect the plugin in Settings with transcript synchronization enabled.
 2. In Projects, choose an owned parent. Enter the normalized origin, e.g.
    `git:github.com/nesbitt-bot/personal-context-protocol`, in **Parent for new sessions in repository**.
@@ -52,6 +52,37 @@ Check the sync receipt for the native thread ID. On the Projects board and linke
 session list, elapsed activity labels advance locally each second through
 `59s ago`, then show `1m ago`. These labels measure time since activity, not
 whether the transcript is synchronized.
+
+## Check a Windows thread
+
+After installing plugin 0.4.10, restart Codex to load the hooks. Run this
+in PowerShell from the affected Codex thread, or give `doctor` the thread UUID
+explicitly if the shell does not have `CODEX_THREAD_ID`:
+
+```powershell
+$root = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$pcp = Join-Path $root 'plugins/cache/personal-context-protocol/pcp/0.4.10/bin/pcp-instance.mjs'
+node $pcp doctor $env:CODEX_THREAD_ID
+```
+
+`doctor` is local and read-only. `watcher` checks the saved process ID, not
+server reachability. `receipt: matches` compares the local file with the last
+verified upload. It cannot prove the remote copy was never edited later.
+
+- `unregistered`: reopen the original thread and submit a prompt in Codex with
+  the plugin enabled. Automatic discovery of missed launches is Linux-only.
+- `changed_or_missing`: run `node $pcp once` to retry eligible tracked threads,
+  then run `doctor` again. `once` also checks in with the server.
+- `watcher: false`: run `node $pcp watch` in a separate PowerShell window and
+  leave it open for continuous polling. Check Last contact in Settings.
+- `closed` or `blocked`: background polls cannot restart a retired run. Check
+  the last error before reopening. `SESSION_OUTSIDE_CONNECTION_SCOPE` requires
+  checking the owner and upload authorization for the existing session.
+
+Windows cannot use the Linux writer check. The watcher retries a changed
+active transcript under its original run ID even if a Stop hook was missed.
+An unchanged file cannot hold the lease indefinitely. A delayed thread name
+can complete a pending launch without the watcher closing it immediately.
 
 ## Lifecycle order
 

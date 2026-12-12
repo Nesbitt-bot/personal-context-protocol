@@ -48,6 +48,12 @@ export async function track(cfg, hook) {
   await atomic(join(cfg.stateDir, 'sessions', `${hook.session_id}.json`), JSON.stringify({ session_id: hook.session_id, transcript_path: file }));
   return file;
 }
+export async function receiptMatches(cfg, hook, remoteId) {
+  const receipt = await json(join(cfg.stateDir, 'receipts', `${hook.session_id}.json`), null);
+  if (!receipt || receipt.baseUrl !== cfg.baseUrl || receipt.instance_id !== cfg.instanceId ||
+      receipt.session_id !== remoteId) return false;
+  return receipt.fingerprint === digest(await readFile(await source(cfg, hook), 'utf8'));
+}
 export async function syncTranscript(cfg, hook, request = fetch, lease) {
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(hook.session_id || '')) throw Error('INVALID_SESSION_ID');
   return locked(join(cfg.stateDir, `${hook.session_id}.lock`), async () => {
