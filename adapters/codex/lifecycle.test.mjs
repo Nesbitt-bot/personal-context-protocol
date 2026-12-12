@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp,mkdir,writeFile,readFile } from 'node:fs/promises';
+import { mkdtemp,mkdir,writeFile,readFile,appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runLifecycle,lifecycleFile } from './lib/lifecycle.mjs';
 import { refreshContext,hookContext } from './lib/context.mjs';
 import { parseTranscript } from './lib/transcript.mjs';
+import { diagnose } from './lib/doctor.mjs';
 const id='01a23d4e-3900-75b1-a4b1-98cfb79a3aef';
 async function fixture(){
   const root=await mkdtemp(join(tmpdir(),'pcp-life-'));
@@ -25,6 +26,38 @@ async function fixture(){
   }
   return {cfg,hook,calls,request,transcript};
 }
+test('without a writer handle the watcher catches missed Stop, then lets idle leases expire',async()=>{
+  const {cfg,hook,request,calls,transcript}=await fixture();await transcript();
+  await mkdir(cfg.stateDir,{recursive:true});
+  await writeFile(join(cfg.stateDir,'settings.json'),JSON.stringify({instance_id:cfg.instanceId,config:{sync_enabled:true}}));
+  assert.equal((await diagnose(cfg,id)).lifecycle,'unregistered');
+  const start=await runLifecycle(cfg,{...hook,task_title:'Test Windows sync'},request);
+  const poll=()=>runLifecycle(cfg,{session_id:id},request,{poll:true});
+  assert.equal(start.owner,undefined);calls.length=0;
+  await poll();assert.equal(calls.length,0);
+  await appendFile(hook.transcript_path,JSON.stringify({type:'response_item',payload:{type:'message',role:'assistant',content:'Resolved'}})+'\n');
+  assert.equal((await diagnose(cfg,id)).receipt,'changed_or_missing');
+  await runLifecycle({...cfg,instanceId:'other'},{session_id:id},request,{poll:true});assert.equal(calls.length,0);
+  const updated=await poll();assert.equal(updated.status,'active');assert.equal(updated.runId,start.runId);
+  assert.equal(calls[0].body.action,'start');assert.equal(calls.at(-1).body.expected_ids.length,2);
+  assert.equal((await diagnose(cfg,id)).receipt,'matches');
+  calls.length=0;await poll();assert.equal(calls.length,0);
+  await runLifecycle(cfg,{...hook,hook_event_name:'SessionEnd'},request);
+  assert.equal(calls.at(-1).body.action,'end');
+});
+test('a delayed title does not close an unknown writer; a rejected lease stops retries',async()=>{
+  const {cfg,hook,request,calls,transcript}=await fixture();await transcript();
+  const start=await runLifecycle(cfg,hook,request);
+  await writeFile(join(cfg.codexHome,'session_index.jsonl'),JSON.stringify({id,thread_name:'Fix Windows uploads'}));
+  const resumed=await runLifecycle(cfg,{session_id:id},request,{poll:true});
+  assert.equal(resumed.runId,start.runId);assert.equal(resumed.status,'active');
+  await appendFile(hook.transcript_path,'\n');
+  await assert.rejects(runLifecycle(cfg,{session_id:id},async()=>Response.json({code:'SESSION_LOCKED'},{status:409}),{poll:true}));
+  calls.length=0;
+  await runLifecycle(cfg,{session_id:id},request,{poll:true});
+  await runLifecycle(cfg,{...hook,hook_event_name:'Stop'},request);
+  assert.equal(calls.length,0);
+});
 test('waits for the native thread title without publishing a prompt or directory',async()=>{
   const {cfg,hook,request,calls,transcript}=await fixture();
   const first=await runLifecycle(cfg,hook,request),retry=await runLifecycle(cfg,hook,request);assert.equal(first.runId,retry.runId);
