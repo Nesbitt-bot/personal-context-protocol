@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, ChevronRight, RefreshCw, XCircle } from 'lucide-react';
 import { readJsonResponse } from '@/lib/http';
 import { diagnosticMessage, errorCause } from '@/lib/logging';
 import { uiAuthHeaders } from '@/lib/client-auth';
@@ -151,7 +151,7 @@ export function DiagnosticsPanel({ enabled }: { enabled: boolean }) {
   return (
     <div className="min-w-0 space-y-6">
       <div className={CARD}>
-        <div className="mb-4 flex items-center gap-3">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
           <div className="rounded-md bg-slate-950 p-3 text-white dark:bg-sky-400 dark:text-slate-950">
             <Activity size={22} />
           </div>
@@ -282,36 +282,20 @@ export function DiagnosticsPanel({ enabled }: { enabled: boolean }) {
 
         {events !== null && events.length > 0 && (
           <div ref={eventScroll} tabIndex={0} role="region" aria-label="Event entries" className="max-h-[min(28rem,60vh)] overflow-auto rounded-md border border-slate-200 dark:border-slate-800">
-            <table className="w-full min-w-[40rem] text-left text-sm">
+            <table className="w-full table-fixed text-left text-sm">
               <thead className="sticky top-0 z-10 border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                 <tr>
-                  <th className="px-3 py-2 pr-3 font-semibold">When</th>
-                  <th className="px-3 py-2 pr-3 font-semibold">Action</th>
-                  <th className="px-3 py-2 pr-3 font-semibold">Actor</th>
-                  <th className="px-3 py-2 pr-3 font-semibold">Session</th>
-                  <th className="px-3 py-2 font-semibold">Details</th>
+                  {/* Below lg, allocate all 100% so the expanded cell's colSpan cannot widen hidden columns. */}
+                  <th className="hidden w-[24%] px-3 py-2 font-semibold sm:table-cell lg:w-52">When</th>
+                  <th className="w-2/5 px-3 py-2 font-semibold sm:w-1/4 lg:w-1/5 2xl:w-72">Action</th>
+                  <th className="hidden w-[14%] px-3 py-2 font-semibold lg:table-cell 2xl:w-56">Actor</th>
+                  <th className="hidden w-[21%] px-3 py-2 font-semibold md:table-cell 2xl:w-96">Session</th>
+                  <th className="w-3/5 px-3 py-2 font-semibold sm:w-[51%] md:w-[30%] lg:w-auto">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {events.map((row) => (
-                  <tr key={row.id}>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                      {new Date(row.created_at).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        <Highlight value={row.action} query={highlightedQuery} />
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-slate-600 dark:text-slate-300"><Highlight value={row.actor} query={highlightedQuery} /></td>
-                    <td className="max-w-xs break-words px-3 py-2 text-slate-600 dark:text-slate-300">
-                      <Highlight value={row.session_title ?? row.session_id ?? '—'} query={highlightedQuery} />
-                      {row.session_title && row.session_id && (
-                        <span className="block font-mono text-xs text-slate-500 dark:text-slate-400"><Highlight value={row.session_id} query={highlightedQuery} /></span>
-                      )}
-                    </td>
-                    <td className="max-w-[24rem] break-all px-3 py-2 font-mono text-xs text-slate-500 dark:text-slate-400"><Highlight value={row.details_text ?? JSON.stringify(row.details)} query={highlightedQuery} /></td>
-                  </tr>
+                  <EventEntry key={row.id} row={row} query={highlightedQuery} />
                 ))}
               </tbody>
             </table>
@@ -324,6 +308,59 @@ export function DiagnosticsPanel({ enabled }: { enabled: boolean }) {
         </div>
       </section>
     </div>
+  );
+}
+
+function EventEntry({ row, query }: { row: EventRow; query: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const when = new Date(row.created_at).toLocaleString();
+  const session = row.session_title || row.session_id || '—';
+  const details = row.details_text ?? JSON.stringify(row.details);
+
+  return (
+    <>
+      <tr className="relative text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
+        <td className="hidden truncate px-3 py-2 font-mono text-xs sm:table-cell">{when}</td>
+        <td className="px-3 py-2">
+          <span className="block w-fit max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <Highlight value={row.action} query={query} />
+          </span>
+        </td>
+        <td className="hidden truncate px-3 py-2 lg:table-cell"><Highlight value={row.actor} query={query} /></td>
+        <td className="hidden truncate px-3 py-2 md:table-cell"><Highlight value={session} query={query} /></td>
+        <td className="px-3 py-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} details for ${row.action} at ${when}`}
+            onClick={() => setExpanded(open => !open)}
+            className="flex w-full items-center gap-2 text-left font-mono text-xs after:absolute after:inset-0"
+          >
+            <ChevronRight size={15} className={`shrink-0 text-sky-600 dark:text-sky-400 ${expanded ? 'rotate-90' : ''}`} />
+            <span className="truncate"><Highlight value={details} query={query} /></span>
+          </button>
+        </td>
+      </tr>
+      {expanded && (
+        <tr>
+          <td colSpan={5} className="bg-slate-50 px-3 py-3 [overflow-wrap:anywhere] dark:bg-slate-950">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div><dt className={LABEL}>When</dt><dd>{when}</dd></div>
+              <div><dt className={LABEL}>Action</dt><dd><Highlight value={row.action} query={query} /></dd></div>
+              <div><dt className={LABEL}>Actor</dt><dd><Highlight value={row.actor} query={query} /></dd></div>
+              <div>
+                <dt className={LABEL}>Session</dt>
+                <dd><Highlight value={session} query={query} /></dd>
+                {row.session_title && row.session_id && (
+                  <dd className="font-mono text-xs"><Highlight value={row.session_id} query={query} /></dd>
+                )}
+              </div>
+            </dl>
+            <pre className="mt-3 whitespace-pre-wrap font-mono text-xs"><Highlight value={row.details_text ?? JSON.stringify(row.details, null, 2)} query={query} /></pre>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

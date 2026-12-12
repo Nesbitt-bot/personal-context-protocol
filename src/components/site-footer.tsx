@@ -16,7 +16,7 @@ const links = [
 export function SiteFooter() {
   return (
     <footer className="border-t border-slate-200 bg-white px-4 py-8 dark:border-slate-800 dark:bg-slate-950 sm:px-6">
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 md:flex-row md:items-start md:justify-between">
+      <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
         <div className="max-w-xl">
           <p className="text-sm font-semibold text-slate-950 dark:text-slate-50">Personal Context Protocol</p>
           <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">

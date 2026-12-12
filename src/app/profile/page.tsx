@@ -9,7 +9,7 @@ export default function Profile() {
   const router = useRouter();
   const [user, setUser] = useState<SignedInUser | null>(null);
   useEffect(() => { fetchSignedInUser().then(u => u ? setUser(u) : router.replace('/login?next=/profile')); }, [router]);
-  return <main><SiteNav /><section className="mx-auto max-w-3xl space-y-3 p-6"><h1 className="text-xl font-semibold">Profile</h1>
+  return <main><SiteNav /><section className="space-y-3 p-6"><h1 className="text-xl font-semibold">Profile</h1>
     {user && <><Avatar user={user} /><p>{user.display_name}</p><p>{user.is_admin ? 'Administrator' : 'Member'} · {user.method === 'oidc' ? 'Casdoor' : 'Break-glass login'}</p></>}
   </section></main>;
 }

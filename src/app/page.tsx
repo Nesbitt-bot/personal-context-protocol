@@ -118,7 +118,7 @@ export default function HomePage() {
     <main className="min-h-screen bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
       <SiteNav />
 
-      <section className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_420px] lg:py-14">
+      <section className="grid gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_420px] lg:py-14">
         <div className="min-w-0">
           <p className="mb-3 animate-fade-in-up text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Human-owned AI memory</p>
           <h1 className="max-w-3xl animate-fade-in-up text-4xl font-semibold leading-tight tracking-normal text-slate-950 dark:text-white sm:text-5xl" style={{ animationDelay: '60ms' }}>
@@ -249,7 +249,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto grid max-w-7xl gap-3 px-4 pb-12 sm:px-6 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-3 px-4 pb-12 sm:px-6 md:grid-cols-2 xl:grid-cols-4">
         {features.map((feature, index) => {
           const Icon = feature.icon;
           return (

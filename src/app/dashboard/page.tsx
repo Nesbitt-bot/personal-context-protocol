@@ -413,7 +413,7 @@ function DashboardContent() {
       <SiteNav />
       {uiTokenSource === 'deploy' && (
         <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-          <div className="mx-auto flex max-w-7xl items-start gap-2">
+          <div className="flex items-start gap-2">
             <span>
               You are signed in with a <strong>deploy-generated</strong> admin token. A fresh token is generated on every deploy. Set your own in{' '}
               <Link href="/settings" className="font-medium underline">Settings</Link>, or define <code className="rounded bg-amber-100 px-1 dark:bg-amber-900/50">PCP_ADMIN_TOKEN</code> and redeploy.

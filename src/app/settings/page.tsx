@@ -100,7 +100,7 @@ export default function SettingsPage() {
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
       <SiteNav />
-      <section className="mx-auto max-w-3xl space-y-6 px-4 py-12 sm:px-6">
+      <section className="space-y-6 px-4 py-12 sm:px-6">
         {showRecoverySettings && <form className="rounded-md border border-slate-200 bg-white p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900" onSubmit={updateToken}>
           <div className="mb-5 flex items-center gap-3">
             <div className="rounded-md bg-slate-950 p-3 text-white dark:bg-sky-400 dark:text-slate-950">

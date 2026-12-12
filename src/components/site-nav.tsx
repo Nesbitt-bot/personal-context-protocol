@@ -52,7 +52,7 @@ export function SiteNav() {
 
   return (
     <nav className="sticky top-0 z-20 border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <Link href="/" aria-label="PCP home" className="inline-flex min-w-0 items-center gap-3 text-slate-950 dark:text-slate-50">
           <span className="rounded-md bg-slate-950 p-2 text-white dark:bg-sky-400 dark:text-slate-950">
             <Database size={18} />

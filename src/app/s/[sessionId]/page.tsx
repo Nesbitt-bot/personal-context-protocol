@@ -72,7 +72,7 @@ export default function PublicSessionPage() {
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
       <SiteNav />
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <div className="px-4 py-8 sm:px-6">
         {loading ? (
           <div className="rounded-md border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">Loading session...</div>
         ) : error ? (

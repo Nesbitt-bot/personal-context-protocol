@@ -51,7 +51,7 @@ export function SearchWorkspace({ q, scope, mode }: { q: string; scope: SearchSc
   const alert = error || Object.values(data?.categoryErrors ?? {}).join(' ');
   const pattern = (indexedWords = false) => new RegExp(`(${valid ? keywordPattern(q, indexedWords) : '(?!)'})`, 'iu');
   const linkClass = (active: boolean) => `block rounded-md px-3 py-2 text-sm ${active ? 'bg-sky-100 font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-200' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`;
-  return <div className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
+  return <div className="space-y-5 px-4 py-8 sm:px-6">
     <h1 className="text-2xl font-semibold">Search PCP</h1>
     <SessionSearch query={q} scope={scope} mode={mode} />
     <div className="grid gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
