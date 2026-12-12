@@ -6,7 +6,8 @@ import { useState } from 'react';
 import type { DragEvent, MouseEvent } from 'react';
 import { CalendarDays, CheckCircle2, ChevronRight, Circle, Clock, MessageSquare, Pencil } from 'lucide-react';
 import { progressLabel } from '@/lib/task-types';
-import { dueDateInput, relativeTime, toDueIso } from './time';
+import { LiveTime } from '@/components/live-time';
+import { dueDateInput, toDueIso } from './time';
 import { boardGrid, CellMenu } from './board-columns';
 import { ProjectTagInput } from './project-tag-input';
 import type { DropZone, TaskRowProps } from './types';
@@ -223,7 +224,7 @@ export function TaskRow(props: TaskRowProps) {
 
       <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400" title="Last updated (session activity)">
         <Clock size={12} />
-        {relativeTime(task.last_activity_at ?? task.updated_at)}
+        <LiveTime value={task.last_activity_at ?? task.updated_at} />
       </span>
     </div>
   );

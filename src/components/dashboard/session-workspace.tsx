@@ -1,6 +1,7 @@
 'use client';
 
 import { sessionActivityLight } from '@/lib/presence';
+import { relativeTime } from '@/lib/relative-time';
 import { useLights, PresenceLight, SessionConnectionStatus } from '@/components/presence';
 
 import { useEffect, useState } from 'react';
@@ -12,20 +13,6 @@ import { MessageList } from './message-list';
 import { CompactionList } from './compaction-list';
 import { ImportExportPanel } from './import-export-panel';
 import { EventLog, Message, Session, Topic } from './types';
-
-function relativeTime(value: string | null | undefined, now: number): string {
-  if (!value) return 'never';
-  const ms = now - new Date(value).getTime();
-  if (ms < 0) return 'just now';
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s} second${s === 1 ? '' : 's'} ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
-  const d = Math.floor(h / 24);
-  return `${d} day${d === 1 ? '' : 's'} ago`;
-}
 
 function formatCountdown(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -355,7 +342,7 @@ export function SessionWorkspace({
               {accessLink && linkSecondsLeft > 0 ? (
                 <>
                   <code className="block break-all rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">{accessLink.url}</code>
-                  <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Expires in {relativeTime(new Date(Date.now() + linkSecondsLeft * 1000).toISOString(), now).replace(' ago', '')} (max 24h).</p>
+                  <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">Expires in {formatCountdown(linkSecondsLeft)} (max 24h).</p>
                 </>
               ) : accessLink ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400">The temporary link has expired. Generate a new one.</p>

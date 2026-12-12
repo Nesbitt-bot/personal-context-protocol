@@ -5,7 +5,7 @@ import { useLights, PresenceLight, SessionConnectionStatus } from '@/components/
 import { useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, Link2, Unlink } from 'lucide-react';
 import type { TaskSession } from '@/lib/task-types';
-import { relativeTime } from './format';
+import { LiveTime } from '@/components/live-time';
 
 const HEALTH_STYLE: Record<TaskSession['health'], string> = {
   healthy: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -76,7 +76,7 @@ function SessionRow({ session, onUnlink, onGenerateLink, onCopyResume, busy }: {
             {session.hosted_machine && <span className="text-[10px]">Run on {session.hosted_machine}</span>}
           </span>
         ) : (
-          relativeTime(session.last_updated)
+          <LiveTime value={session.last_updated} fallback="—" />
         )}
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
