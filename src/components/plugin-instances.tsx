@@ -82,11 +82,11 @@ export function PluginInstances() {
           <span className="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">Outdated</span>
           <a className="underline" href={release.url}>Download {release.version}</a>
         </div>}
-        <p className="text-sm">Access: {row.purpose==='resume'?'Read selected transcript':'Upload transcripts'} · {row.session_id ? sessions.find(s=>s.id===row.session_id)?.title || row.session_id : 'Sessions registered by this connection and explicitly authorized continuations'}</p>
+        <p className="text-sm">Access: {row.purpose==='resume'?'Read selected transcript':'Upload transcripts'} · {row.session_id ? sessions.find(s=>s.id===row.session_id)?.title || row.session_id : 'Resume your sessions as child tasks · Upload only to registered or authorized sessions'}</p>
         <p className="text-sm">Last contact: {when(row.last_seen_at)} · Last confirmed sync: {when(row.last_confirmed_sync_at)}</p>
         <p className="text-sm">Expires: {when(row.expires_at)} · Pending sync failures: {row.report.sync_pending ?? 0}</p>
         {!row.revoked&&<div className="flex flex-wrap gap-3 text-sm">
-          {!expired&&row.client_type!=='manual'&&<><button className="underline" onClick={()=>{setSelected(row);setConfig(row.desired_config);}}>Edit sync settings</button><button className="underline" onClick={()=>{setGrant(row);setSessionId('');setPurpose('resume');}}>Authorize a session</button></>}
+          {!expired&&row.client_type!=='manual'&&<><button className="underline" onClick={()=>{setSelected(row);setConfig(row.desired_config);}}>Edit sync settings</button><button className="underline" onClick={()=>{setGrant(row);setSessionId('');setPurpose('upload');}}>Authorize same-session uploads</button></>}
           <button className="text-red-600 underline" disabled={busy} onClick={()=>void save(row,true)}>Disconnect</button>
         </div>}
       </article>;
@@ -99,7 +99,7 @@ export function PluginInstances() {
     {grant&&<form className="space-y-3 rounded border p-3" onSubmit={e=>{e.preventDefault();void authorize();}}>
       <h2>Authorize {grant.label} for one existing session</h2>
       <label className="block">Session<select required className={input} value={sessionId} onChange={e=>setSessionId(e.target.value)}><option value="">Select session</option>{sessions.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-      <label className="block">Purpose<select className={input} value={purpose} onChange={e=>setPurpose(e.target.value as 'upload'|'resume')}><option value="resume">Resume a session (read only, one hour)</option><option value="upload">Continue uploads (24 hours)</option></select></label>
+      <p>Continue uploads to the original session for 24 hours.</p>
       {purpose==='upload'&&<label className="block">Destination native session UUID<input required className={input} value={nativeId} onChange={e=>setNativeId(e.target.value)}/></label>}
       <button disabled={busy}>Authorize selected session</button><button className="ml-4" type="button" onClick={()=>setGrant(null)}>Cancel</button>
     </form>}

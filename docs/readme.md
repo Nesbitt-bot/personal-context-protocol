@@ -19,6 +19,10 @@ Global sync tokens need **Manage projects** for project/task registration.
 Version 0.4.4 fixes the token form permission being discarded by API validation;
 create a replacement token after upgrading.
 
+To [resume on another device](session-lifecycle.md#resume-on-another-device),
+copy a resume prompt into a fresh connected chat. PCP creates a child task
+with read-only source context, using the destination's own session identity.
+
 The [session lifecycle](session-lifecycle.md) implements generated session/task
 names, exclusive writer leases, verified sync and shutdown, and automatic parent
 goals with read-only sibling history in the bound Codex plugin. Enable a parent

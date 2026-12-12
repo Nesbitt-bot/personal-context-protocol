@@ -10,6 +10,7 @@ import { ArrowLeft, Check, Loader2, RotateCcw, Trash2 } from 'lucide-react';
 import { readJsonResponse } from '@/lib/http';
 import { diagnosticMessage, errorCause } from '@/lib/logging';
 import { fetchSignedInUser, uiAuthHeaders } from '@/lib/client-auth';
+import { resumeDetails } from '@/components/session-resume';
 import { progressLabel } from '@/lib/task-types';
 import type { TaskDetail, TaskVersion } from '@/lib/task-types';
 import { SessionsTable } from './sessions-table';
@@ -174,24 +175,11 @@ export function TaskDetailView({ id, onBack, onDeleted, hideNavigation = false }
   async function copyResume(session: TaskDetail['sessions'][number]): Promise<string | null> {
     setBusy(true);
     try {
-      const res = await fetch(`/api/v1/sessions/${encodeURIComponent(session.id)}/tokens`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...uiAuthHeaders() },
-        body: JSON.stringify({ name: 'Resume transcript', purpose: 'resume' }),
-      });
-      const data = await readJsonResponse(res, { consequence: 'Unable to create resume command', moduleProcess: 'task detail view / session resume token', fallbackCause: 'session token endpoint did not return JSON' });
-      if (!res.ok || data.error) {
-        setError(data.error || 'Unable to create resume command: task detail view / session resume token - request was rejected');
-        return null;
-      }
-      if (data.session_id !== session.id || typeof data.recording_url !== 'string' || !/^[a-f0-9]{64}$/.test(data.access_token ?? '')) {
-        throw Error('The token endpoint did not return a credential for the selected session');
-      }
-      // Copy one shell command; never interpolate a user-editable title or follow a redirect with a credential.
-      const url = `${data.recording_url}/transcript`.replaceAll("'", "'\\''");
-      return `curl --fail --silent --show-error --max-time 60 --header 'Authorization: Bearer ${data.access_token}' --url '${url}'`;
+      const data=await resumeDetails(session.id);
+      if(data.parent?.id!==id) throw Error('Parent changed. Refresh the task before resuming.');
+      return data.prompt;
     } catch (err) {
-      setError(diagnosticMessage({ consequence: 'Unable to create resume command', moduleProcess: 'task detail view / session resume token', cause: errorCause(err) }));
+      setError(diagnosticMessage({ consequence: 'Unable to copy resume prompt', moduleProcess: 'task detail view / session resume', cause: errorCause(err) }));
       return null;
     } finally {
       setBusy(false);

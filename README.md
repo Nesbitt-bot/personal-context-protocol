@@ -21,6 +21,8 @@ create a replacement token after upgrading.
 
 [Documentation](https://nesbitt-bot.github.io/personal-context-protocol/) | [API Spec](docs/protocol.md) | [Vercel Deploy](docs/deployment-vercel-neon.md) | [Docker Compose](docs/deployment-docker-compose.md)
 
+[Resume on another device](docs/session-lifecycle.md#resume-on-another-device) with a new child task and read-only source history on the same account.
+
 See [session lifecycle and task context](docs/session-lifecycle.md) for automatic
 Codex naming, repository assignment, writer leases, verified sync, published
 goals and scoped parent/sibling history search.

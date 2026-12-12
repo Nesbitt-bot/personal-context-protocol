@@ -58,7 +58,7 @@ function SessionRow({ session, onUnlink, onGenerateLink, onCopyResume, busy }: {
       className="cursor-pointer border-t border-slate-100 first:border-t-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
       data-presence={lights.sessions[session.id]}
       onClick={copyResume}
-      title="Click to copy resume code"
+      title="Copy resume prompt for a new child task"
     >
       <td className="whitespace-nowrap px-3 py-2">
         <PresenceLight state={lights.sessions[session.id]} />{lights.sessions[session.id] === 'problem' && <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Live warning</span>}<span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${HEALTH_STYLE[session.health]}`}>{session.health}</span>
@@ -72,8 +72,7 @@ function SessionRow({ session, onUnlink, onGenerateLink, onCopyResume, busy }: {
       <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
         {copied ? (
           <span className="inline-flex flex-col items-end gap-0.5 text-emerald-700 dark:text-emerald-300">
-            <span className="inline-flex items-center gap-1"><Check size={12} /> Copied resume code</span>
-            {session.hosted_machine && <span className="text-[10px]">Run on {session.hosted_machine}</span>}
+            <span className="inline-flex items-center gap-1"><Check size={12} /> Copied for a new chat</span>
           </span>
         ) : (
           <LiveTime value={session.last_updated} fallback="—" />
@@ -81,10 +80,10 @@ function SessionRow({ session, onUnlink, onGenerateLink, onCopyResume, busy }: {
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         <div className="inline-flex items-center gap-1">
-          {manual && <label className="text-xs">Clipboard unavailable. Copy the resume command:
+          {manual && <label className="text-xs">Clipboard unavailable. Copy the resume prompt:
             <input autoFocus readOnly value={manual} onFocus={e => e.currentTarget.select()} onCopy={() => setManual('')} />
           </label>}
-          <button type="button" title="Copy resume command" aria-label="Copy resume command" disabled={busy}
+          <button type="button" title="Copy resume prompt" aria-label="Copy resume prompt" disabled={busy}
             className="rounded-md border p-1.5" onClick={e => { e.stopPropagation(); void copyResume(); }}><Copy size={14} /></button>
           <a
             href={session.session_url}
