@@ -7,7 +7,9 @@ import { authorizeConnectionSession, type Connection } from './plugin-auth';
 import { LifecycleError, type LifecycleTx, lockSession } from './session-writer-lock';
 
 import { launchParent, type LaunchHints } from './launch-parent';
-export type SessionIdentity = LaunchHints & {native_id?: string; session_id?: string; title?: string; summary?: string};
+import { accountDevice } from './plugin-auth';
+import { resumeParent, recordContinuation } from './session-continuation';
+export type SessionIdentity = LaunchHints & {native_id?: string; session_id?: string; title?: string; summary?: string; resume_from?:string; expected_parent?:string};
 
 const placeholder = (title: string) => /^(?:Codex session|New Session|Codex #[\da-f]{8})(?: \d+)?$/i.test(title);
 const generated = (row: {title: string; generatedTitle: string | null}) =>
@@ -24,16 +26,26 @@ export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connect
   const [binding] = await tx.select().from(connectionSessions).where(and(eq(connectionSessions.instanceId,instance.id),eq(connectionSessions.localKey,key),eq(connectionSessions.purpose,'upload'))).limit(1);
   const target = instance.scopeSessionId || binding?.sessionId;
   let [session] = await tx.select().from(sessions).where(target ? eq(sessions.id,target) : eq(sessions.externalKey,key)).for('update');
+  if (body.resume_from && session) {
+    const [same] = await tx.execute(sql`SELECT 1 FROM session_continuations c JOIN sessions s ON s.id=c.source_id
+      JOIN tasks t ON t.id=${session.taskId} JOIN tasks p ON p.id=c.parent_id
+      WHERE c.destination_id=${session.id} AND c.source_id=${body.resume_from} AND c.owner_user_id=${instance.ownerUserId}
+      AND p.owner_user_id=c.owner_user_id AND t.owner_user_id=c.owner_user_id AND s.owner_user_id=c.owner_user_id
+      AND t.parent_id=c.parent_id AND s.task_id=c.parent_id AND NOT s.archived AND s.class<>'group'`);
+    if (!accountDevice(instance) || !same || session.externalKey!==key) throw new LifecycleError('FRESH_SESSION_REQUIRED');
+  }
   if (!session && !target && create) {
-    const requested = agentTaskTitle(body.title, body.summary);
+    const source = body.resume_from ? await resumeParent(tx,instance,body.resume_from,body.expected_parent) : undefined;
+    const requested = agentTaskTitle(body.title, body.summary) ?? (source && `Continue ${source.title.slice(0,90)}`);
     if (!requested) throw new LifecycleError('TASK_TITLE_REQUIRED', 422);
     const taskId = createId('tsk'), id = createId('ses');
     const title = await uniqueSessionTitle(tx, requested, { pairedTaskId: taskId });
     const common = {title, generatedTitle:title, externalKey:key, ownerUserId:instance.ownerUserId};
-    const parentId=await launchParent(tx,instance,body);
+    const parentId=source?.id ?? await launchParent(tx,instance,body);
     await tx.insert(tasks).values({id:taskId,parentId,...common});
     [session] = await tx.insert(sessions).values({id,taskId,...common,contextTitle:title,sessionClass:'trusted',agentName:provider,deviceId:instance.deviceId}).returning();
     await tx.insert(connectionSessions).values({instanceId:instance.id,sessionId:id,purpose:'upload',localKey:key});
+    if (source && body.resume_from) await recordContinuation(tx,instance,id,body.resume_from,source.id);
     await tx.insert(events).values({id:createId('evt'),sessionId:id,action:'session.created',actor:`plugin:${instance.id}`,detailsJson:{task_id:taskId,parent_id:parentId}});
   }
   if (!session || !await authorizeConnectionSession(instance,session,'upload',tx)) throw new LifecycleError('SESSION_OUTSIDE_CONNECTION_SCOPE',403);

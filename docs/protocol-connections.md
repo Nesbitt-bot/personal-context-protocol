@@ -1,5 +1,17 @@
 # Connection, presence, and session file APIs
 
+## Account resume
+
+`GET /api/v1/sessions/:id?resume=1` adds `resume` for the signed-in owner:
+parent, last launch, sync state and a revision digest. No token is minted.
+On `POST /api/v1/plugin/lifecycle` use `action: start`, `native_id`, `run_id`,
+`resume_from` (source session ID) and optional `expected_parent`. Do not supply
+project or native parent hints. A changed parent or reused thread returns 409;
+inaccessible sources return 404. The authenticated device may read its owner's
+active non-group sessions. It gets upload authority only for the new destination.
+Request a new context grant each turn. `GET /api/v1/agent/context` includes
+`continuation` with source and parent IDs, revision, sync state and recent turns.
+
 ## Session sync presence
 
 `POST /api/v1/manager/sessions/by-key/:key/presence` records a plugin heartbeat

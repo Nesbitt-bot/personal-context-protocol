@@ -178,15 +178,17 @@ with no referrer, and only when supplied by a verified identity token.
 
 Instance credentials are separate from browser, session and manager credentials.
 They can pull their own settings, report structured diagnostics, append their
-owner's authorized device-bound sessions and read explicitly authorized snapshots. They
+owner's authorized device-bound sessions and read the owner's active non-group sessions. They
 cannot edit desired settings, create topics, issue shell commands or install code.
 Tokens are random 256-bit secrets, hashed remotely and stored privately locally.
 Browser enrollment/revision edits/revocation are owner-scoped and CSRF protected.
 
 Connection credentials carry an explicit purpose. Upload access is limited to the
-owner's device-bound sessions; resume access is transcript-only, one-session, and
-short-lived. Cross-device continuation requires an owner-approved
-`connection_sessions` grant. Credentials expire, installed clients rotate them
+owner's device-bound sessions. Enrolled plugins and helpers can resume owned
+sessions without a per-session grant. Manual resume tokens remain transcript-only,
+one-session and short-lived. Uploading into an existing source from a different
+device still requires an owner-approved `connection_sessions` grant.
+Credentials expire, installed clients rotate them
 with a compare-and-swap update, and manual credentials cannot extend themselves.
 The standalone OAuth device flow encrypts its pending credential, throttles
 polling, and atomically claims the credential once; revoked or expired instances

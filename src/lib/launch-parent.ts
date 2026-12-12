@@ -36,12 +36,18 @@ export async function launchParent(tx:LifecycleTx, instance:Connection, hints:La
       ORDER BY p.depth LIMIT 1 FOR SHARE OF b`);
   if (!policy?.permitted || (root && root.task_id!==policy.task_id)) return null;
   if (policy.depth>=32) throw new LifecycleError('CONTEXT_TREE_TOO_DEEP');
+  await reopenBranch(tx,instance,parent,policy.task_id);
+  return parent;
+}
+
+export async function reopenBranch(tx:LifecycleTx, instance:Connection, parent:string, boundary:string) {
+  const owner=instance.ownerUserId;
   await tx.execute(sql`SELECT set_config('pcp.actor',${`plugin:${instance.id}`},true)`);
   // Reopen the branch only when launching into archived work. Do not reset
   // completed siblings on every new task in an active project.
   const reopened = await tx.execute<{id:string}>(sql`
     WITH RECURSIVE branch AS (
-      SELECT id,parent_id,completed FROM tasks WHERE id=${policy.task_id} AND owner_user_id=${owner}
+      SELECT id,parent_id,completed FROM tasks WHERE id=${boundary} AND owner_user_id=${owner}
       UNION SELECT t.id,t.parent_id,t.completed FROM tasks t JOIN branch b ON t.parent_id=b.id
         WHERE t.owner_user_id=${owner} AND NOT EXISTS (SELECT FROM task_context_policies x WHERE x.task_id=t.id)
     ), path AS (
@@ -52,5 +58,4 @@ export async function launchParent(tx:LifecycleTx, instance:Connection, hints:La
         AND EXISTS(SELECT FROM path WHERE completed) RETURNING id`);
   if (reopened.length) await tx.insert(events).values({id:createId('evt'),actor:`plugin:${instance.id}`,
     action:'context.reopened',detailsJson:{parent,task_ids:reopened.map(r=>r.id)}});
-  return parent;
 }

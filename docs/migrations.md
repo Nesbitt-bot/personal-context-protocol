@@ -309,3 +309,9 @@ subtree policies, title/description revision capture, hashed read grants and mov
 revocation. Both are idempotent and registered in deploy and runtime bootstrap.
 They preserve existing data and default to no context-sharing policy. Old clients
 can write never-managed sessions; managed sessions require the new lifecycle.
+
+## 039: Account continuations
+
+`039_session_continuations.sql` adds source and destination links and a latest
+launch index. `policy_task_id` can be null on a source-only context grant.
+Both initialization paths install this idempotently without rewriting history.

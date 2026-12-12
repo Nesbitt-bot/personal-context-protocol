@@ -22,10 +22,15 @@ export async function authenticatePlugin(request: NextRequest): Promise<Connecti
   return row.instance;
 }
 
+export function accountDevice(instance: Connection) {
+  return !instance.scopeSessionId && instance.purpose === 'upload' && ['plugin','helper'].includes(instance.clientType);
+}
+
 /** Shared operation, owner and resource gate for installed and direct API clients. */
 export async function authorizeConnectionSession(instance: Connection, session: typeof sessions.$inferSelect, operation: 'upload' | 'resume', tx: Pick<typeof db, 'select'> = db) {
   if (session.ownerUserId !== instance.ownerUserId || session.archived || session.sessionClass === 'group') return false;
   if (instance.scopeSessionId) return instance.scopeSessionId === session.id && instance.purpose === operation;
+  if (operation === 'resume' && accountDevice(instance)) return true;
   if (operation === 'upload' && instance.purpose !== 'upload') return false;
   const [grant] = await tx.select().from(connectionSessions).where(and(eq(connectionSessions.instanceId, instance.id), eq(connectionSessions.sessionId, session.id), eq(connectionSessions.purpose, operation), or(isNull(connectionSessions.expiresAt), gt(connectionSessions.expiresAt, new Date())))).limit(1);
   return Boolean(grant);

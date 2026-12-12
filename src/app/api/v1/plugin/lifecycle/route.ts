@@ -11,8 +11,9 @@ export const dynamic = 'force-dynamic';
 import { adapter, nativeId, launchKey } from '@/lib/launch-parent';
 const schema = z.object({native_id:nativeId.optional(),adapter:adapter.optional(),session_id:z.string().min(1).optional(),run_id:z.string().uuid(),
   project_key:launchKey.optional(),parent_native_id:nativeId.optional(),
+  resume_from:z.string().regex(/^ses_[\w-]{1,128}$/).optional(),expected_parent:z.string().regex(/^tsk_[\w-]{1,128}$/).optional(),
   action:z.enum(['start','heartbeat','end']),title:z.string().trim().min(1).max(200).optional(),summary:z.string().trim().min(1).max(4000).optional(),
-}).strict();
+}).strict().refine(b=>b.resume_from ? b.action==='start' && !!b.native_id && !b.session_id && !b.project_key && !b.parent_native_id : !b.expected_parent);
 export async function POST(request: NextRequest) {
   const instance = await authenticatePlugin(request);
   if (!instance) return pluginError('INSTANCE_CREDENTIAL_REJECTED',401);

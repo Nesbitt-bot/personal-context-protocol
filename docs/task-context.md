@@ -1,6 +1,6 @@
 # Task context inheritance and read-only history
 
-Status: server 0.4.23 and Codex plugin 0.4.10. See [Session lifecycle](session-lifecycle.md)
+Status: server 0.4.24 and Codex plugin 0.4.11. See [Session lifecycle](session-lifecycle.md)
 for setup, implemented APIs, failure handling and adapter boundaries.
 
 ## Intended experience
@@ -67,7 +67,13 @@ readable sources = current task relationship set
                  intersect connection/run read grant
 ```
 
-The context policy is the new delegation of read authority; an upload or resume
+For [child-task resume](session-lifecycle.md#resume-on-another-device) an enrolled
+device can select a session owned by its account. Without wider policy access,
+the child receives only its own and the parent brief, plus the selected source
+history. Reparenting, disconnecting or archiving disallows further reads under
+that link. Sibling access still requires the subtree policy.
+
+For automatic subtree sharing, policy delegates read authority; an upload or resume
 grant is not substituted for it. Task visibility does not imply visibility of
 every session attached to that task. Check task metadata and individual sessions
 before returning titles, IDs, counts, summaries, snippets, or resource links.
@@ -135,7 +141,7 @@ a context grant; subsequent context reads require that separate credential.
 
 | Operation | Purpose |
 | --- | --- |
-| `POST /api/v1/plugin/context-grants` | Derive home task from the authorized session and issue a short-lived read grant within an existing policy |
+| `POST /api/v1/plugin/context-grants` | Derive home task and issue a short-lived read grant for a continuation or an existing policy |
 | `GET /api/v1/agent/context` | Return current brief bundle, manifest pages, revision and source freshness |
 | `GET /api/v1/agent/context/search?q=...` | Hybrid search only over allowed source handles |
 | `GET /api/v1/agent/context/sources/:handle/messages` | Read a bounded, cursor-based range from an allowed session |

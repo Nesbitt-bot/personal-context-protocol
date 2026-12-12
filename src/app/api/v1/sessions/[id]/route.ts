@@ -9,7 +9,8 @@ import { logError } from '@/lib/logging';
 import { createId } from '@/lib/auth';
 import { updateSessionSchema } from '@/lib/validations';
 import { uniqueSessionTitle } from '@/lib/session-store';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
+import { resumePreview } from '@/lib/session-continuation';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,7 @@ export async function GET(
     const [session] = await db
       .select({
         id: sessions.id,
+        taskId: sessions.taskId,
         topicId: sessions.topicId,
         title: sessions.title,
         public: sessions.public,
@@ -49,7 +51,19 @@ export async function GET(
       return NextResponse.json({ error: 'Unable to get session: session review / session lookup - session not found', code: 'NOT_FOUND' }, { status: 404 });
     }
 
-    return NextResponse.json(session);
+    const {taskId,...detail}=session;
+    if (request.nextUrl.searchParams.get('resume')==='1' && authResult.actor.kind==='user' && session.ownerUserId===authResult.userId) {
+      const preview=await resumePreview(session.id,authResult.userId,taskId);
+      if (preview) {
+        const [parent]=await db.execute(sql`SELECT id,title FROM tasks WHERE id=${taskId} AND owner_user_id=${authResult.userId}`);
+        const [last]=await db.execute(sql`SELECT c.platform,c.created_at,c.destination_id FROM session_continuations c
+          JOIN sessions d ON d.id=c.destination_id WHERE c.source_id=${session.id} AND c.owner_user_id=${authResult.userId}
+          AND d.owner_user_id=c.owner_user_id AND d.class<>'group' ORDER BY c.created_at DESC LIMIT 1`);
+        return NextResponse.json({...detail,resume:{parent:parent??null,last,revision:preview.revision,state:preview.state}},
+          {headers:{'Cache-Control':'private, no-store'}});
+      }
+    }
+    return NextResponse.json(detail);
   } catch (error) {
     logError({ consequence: 'Unable to get session', moduleProcess: 'session review / session detail query', cause: 'session and topic join query failed', error });
     return NextResponse.json({ error: 'Unable to get session: session review / session detail query - session and topic join query failed', code: 'INTERNAL_ERROR' }, { status: 500 });

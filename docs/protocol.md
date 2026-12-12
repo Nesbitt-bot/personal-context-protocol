@@ -2,6 +2,9 @@
 
 Base path: `/api/v1`
 
+See [account resume](protocol-connections.md#account-resume) for child launches
+and the owner-only session resume preview.
+
 Agent and manager endpoints use:
 
 ```http

@@ -652,8 +652,8 @@ are removed on subsequent requests.
 
 `connection_sessions` is the owner authorization ledger for a connection and
 session. Each row names an `upload` or `resume` purpose, optional local device
-key, and an expiry bounded by the connection credential. Cross-device resume
-requires an explicit row. Migration 031 adopts unambiguous existing device/session
+key, and an expiry bounded by the connection credential. Cross-device writes to
+the original require an explicit row. Migration 031 adopts unambiguous existing device/session
 pairs; other existing sessions require explicit owner approval. Revoked, expired, archived, group,
 or differently owned sessions fail the connection gate.
 
@@ -674,3 +674,8 @@ and revision. `task_context_revisions` snapshots title/description and generated
 provenance. `task_context_grants` stores token hash, connection, home session/run,
 policy root, scope hash and expiry. Moves retire existing owner grants; every
 read recomputes source authorization. See [lifecycle](session-lifecycle.md).
+
+`session_continuations` (039) maps one destination to a source, original parent,
+owner, reported platform and launch time. Deleting the source clears its pointer;
+deleting the destination removes the link. A null policy on a context grant
+requires a live source link, valid writer and matching task ownership and lineage.

@@ -41,7 +41,7 @@ stored transcript. Missing IDs return 409 and mark the receipt failed. Disabled
 sync returns 409. New sessions and their owner/task are created atomically.
 
 `POST /api/v1/plugin/handoff` accepts `{source_key}` and returns a verified recorded
-transcript snapshot for an explicitly authorized session owned by the same user. Incomplete or modified snapshots return
+transcript snapshot for an owned, active non-group session on any enrolled device. Manual tokens remain scoped. Incomplete or modified snapshots return
 409; inaccessible sessions return 404. Offline source changes and native provider
 state are explicitly excluded. No remote compute, shell, installer, or host file
 access is provided. See [Codex release](releases/codex-0.4.0.md).
@@ -90,15 +90,17 @@ days of expiry via `POST /api/v1/plugin/rotate` with `{credential_hash}`. Client
 persist the new secret privately before rotation and recover a lost response by
 checking in with it. The old secret stops authenticating immediately.
 
-`POST /api/v1/connections/authorize` requires an OIDC owner and CSRF, with
+For [child-task resume](session-lifecycle.md#resume-on-another-device) an enrolled
+plugin or helper needs no per-session grant. Only the new session is writable.
+The legacy `POST /api/v1/connections/authorize` requires an OIDC owner and CSRF, with
 `{instance_id, session_id, purpose, native_id?}`. Resume grants last one hour;
 upload continuations require the destination native UUID and last 24 hours.
 Authorization is also bounded by credential expiry. Destination uploads retain
 the existing canonical session key and message IDs. Reauthorize after a grant
 expires. Disconnect revokes the connection and all its session grants.
 
-New uploads register sessions and grants atomically. Existing sessions without a
-grant fail closed. Migration 031 adopts only unambiguous device/owner pairs and
+New uploads register sessions and grants atomically. Existing sessions without an
+upload grant reject writes. Migration 031 adopts only unambiguous device/owner pairs and
 gives existing credentials a 30-day upgrade window. Upgrade to plugin 0.4.4 for
 rotation, then authorize any existing sessions that were not adopted. Legacy
 manager integrations remain separate; revoke their credentials only after their
