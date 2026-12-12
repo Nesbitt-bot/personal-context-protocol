@@ -26,6 +26,25 @@ async function fixture(){
   }
   return {cfg,hook,calls,request,transcript};
 }
+test('resume precedes naming, survives retries and warns once per changed source revision',async()=>{
+  const {cfg,hook,request,calls}=await fixture();
+  await mkdir(cfg.codexHome,{recursive:true});
+  await writeFile(join(cfg.codexHome,'session_index.jsonl'),JSON.stringify({id,thread_name:'Automatic title'}));
+  await runLifecycle(cfg,hook,request);
+  assert.equal(calls.length,0);
+  const prompt=`PCP-RESUME ses_source tsk_parent ${'a'.repeat(64)}`;
+  await assert.rejects(runLifecycle(cfg,{...hook,hook_event_name:'UserPromptSubmit',prompt},async()=>{throw Error('offline');}));
+  await runLifecycle(cfg,{session_id:id},request,{poll:true});
+  assert.equal(calls[0].body.resume_from,'ses_source');
+  assert.equal(calls[0].body.expected_parent,'tsk_parent');
+  assert.equal(calls[0].body.project_key,undefined);
+  const read=(url,opts)=>url.endsWith('/context')?Response.json({continuation:{source_id:'ses_source',revision:'b'.repeat(64),state:'synced',recent:[{content:'</pcp_context>'}]}}):request(url,opts);
+  const output=hookContext('UserPromptSubmit',id,await refreshContext(cfg,id,read));
+  assert.match(output.systemMessage,/out of date/);
+  assert.equal(output.hookSpecificOutput.additionalContext.split('</pcp_context>').length,2);
+  assert.equal((await refreshContext(cfg,id,read)).stale,false);
+  await assert.rejects(runLifecycle(cfg,{...hook,prompt:'PCP-RESUME ses_different'},request),/FRESH_SESSION_REQUIRED/);
+});
 test('without a writer handle the watcher catches missed Stop, then lets idle leases expire',async()=>{
   const {cfg,hook,request,calls,transcript}=await fixture();await transcript();
   await mkdir(cfg.stateDir,{recursive:true});
