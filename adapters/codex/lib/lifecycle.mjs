@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomic, call, json, locked, diagnostic } from './instance.mjs';
-import { parseTranscript, source, syncTranscript } from './transcript.mjs';
+import { parseTranscript, source, syncTranscript, track } from './transcript.mjs';
+import { trackActivity } from './bound-presence.mjs';
 import { findThreadWriter, writerIsLive } from './local-activity.mjs';
 import { redactSecrets } from './redact.mjs';
 import { taskTitle, threadTitle } from './task-title.mjs';
@@ -23,31 +24,38 @@ export async function metadata(cfg,hook) {
 
 /** Persist the run before network I/O: retries keep their identity. A new actual
  * session after a completed end gets a new run; Stop and compaction keep it. */
-export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWriter=writerIsLive,git}={}) {
+export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWriter=writerIsLive,git,recover}={}) {
   const id=hook.session_id;if(!validId(id))throw Error('INVALID_SESSION_ID');
   return locked(join(cfg.stateDir,'lifecycle',`${id}.lock`),async()=>{
     const file=lifecycleFile(cfg,id);
     let state=await json(file,null);
+    if(recover && (state || !await confirmWriter(recover.owner)))return;
+    if(poll && state?.recovered && (state.baseUrl!==cfg.baseUrl || state.instanceId!==cfg.instanceId))return;
     if(state && (state.baseUrl!==cfg.baseUrl || state.instanceId!==cfg.instanceId))state=null;
     if(poll && state?.status==='active' && !state.owner)return; // Unknown process liveness: hooks renew; the server lease expires on crash.
     const starting=['SessionStart','UserPromptSubmit'].includes(hook.hook_event_name);
     if(poll && ['closed','blocked'].includes(state?.status))return;
     if(!poll && !starting && state?.status==='closed')return;
-    const owner=starting ? await findThreadWriter(id) : state?.owner;
+    const owner=starting ? recover?.owner ?? await findThreadWriter(id) : state?.owner;
     if(!state || (starting && ['closed','blocked'].includes(state.status))) {
       state={runId:randomUUID(),baseUrl:cfg.baseUrl,instanceId:cfg.instanceId,status:'starting',owner,transcript_path:hook.transcript_path};
     }
     if(owner && state.owner && owner.fd!==state.owner.fd && await confirmWriter(state.owner))throw Error('LOCAL_SESSION_ALREADY_ACTIVE');
     if(owner)state.owner=owner;
     if(starting && !state.remoteId){
-      state.projectKey ??= await repositoryKey(hook.cwd,git);
+      state.projectKey ??= recover?.projectKey ?? await repositoryKey(hook.cwd,git);
       const parent=hook.parent_session_id || hook.parent_thread_id;
       if(validId(parent) && parent!==id)state.parentNativeId=parent;
     }
     if(hook.transcript_path)state.transcript_path=hook.transcript_path;
     if(hook.task_title && state.status==='starting')state.taskTitle=taskTitle(hook.task_title);
     if(state.status!=='releasing' && (hook.hook_event_name==='SessionEnd' || (poll && !await confirmWriter(state.owner))))state.status='closing';
+    if(recover){
+      state.recovered=true;
+      await track(cfg,hook);
+    }
     await atomic(file,JSON.stringify(state));
+    if(recover)await trackActivity(cfg,hook,hook.transcript_path,async()=>owner);
     const current={...hook,task_title:state.taskTitle,transcript_path:state.transcript_path};
     try {
       if(state.status==='releasing') {

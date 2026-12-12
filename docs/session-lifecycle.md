@@ -1,12 +1,12 @@
 # Session lifecycle and shared task context
 
-Updated for server **0.4.21** and the bound Codex plugin **0.4.8**.
+Updated for server **0.4.22** and the bound Codex plugin **0.4.9**.
 This page is the operational contract; [task context](task-context.md) describes
 its authorization model and the remaining design work.
 
 ## Enable it
 
-1. Upgrade the server and install Codex plugin 0.4.8. Restart Codex to load its
+1. Upgrade the server and install Codex plugin 0.4.9. Restart Codex to load its
    hooks. Connect the plugin in Settings with transcript synchronization enabled.
 2. In Projects, choose an owned parent. Enter the normalized origin, e.g.
    `git:github.com/nesbitt-bot/personal-context-protocol`, in **Parent for new sessions in repository**.
@@ -30,6 +30,28 @@ Launching into a completed path reopens the policy root and owned descendants,
 stopping at nested policies. Reading history alone never changes completion.
 Completed children remain under their parents after open siblings. Only entirely
 completed branches move to Archived.
+
+## Recover a missed Codex launch
+
+On Linux, from the exact checkout where new sessions should be recorded, run
+`node /path/to/adapters/codex/bin/pcp-instance.mjs recover-workspace on` after
+binding an upload connection with sync enabled. This replaces the single local
+recovery rule. Use `recover-workspace off` to stop discovering new threads;
+already tracked sessions continue normal sync.
+
+At each successful poll the watcher checks for a running Codex CLI or VS Code
+writer holding both the native lock and its rollout. A new, named thread must
+match the enrolled directory, Git origin, connection and server, and have started
+since enrollment. The watcher uses the normal project assignment, lease, redaction
+and verification steps. It skips historical, closed and blocked runs. A short
+session closed before a poll can still be missed. Restart Codex after upgrades:
+only a running hook can deliver shared context into a prompt.
+
+Search covers remote sessions. A local title alone does not confirm registration.
+Check the sync receipt for the native thread ID. On the Projects board and linked
+session list, elapsed activity labels advance locally each second through
+`59s ago`, then show `1m ago`. These labels measure time since activity, not
+whether the transcript is synchronized.
 
 ## Lifecycle order
 

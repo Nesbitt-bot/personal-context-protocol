@@ -10,6 +10,7 @@ import { runLifecycle, heartbeatLifecycles } from './lifecycle.mjs';
 import { refreshAllActivity } from './bound-presence.mjs';
 import { PRESENCE_INTERVAL_MS } from './local-activity.mjs';
 import { checkInWithRotation } from './rotation.mjs';
+import { recoverLaunches } from './discovery.mjs';
 const exec = promisify(execFile);
 
 export async function cycle(cfg, request = fetch) {
@@ -43,6 +44,7 @@ export async function cycle(cfg, request = fetch) {
         const hook = await json(join(cfg.stateDir, 'sessions', name));
         await runLifecycle(cfg, hook, request, {poll:true}).catch(() => {}); // retained session retries next poll
       }
+      await recoverLaunches(cfg,desired,request).catch(()=>diagnostic(cfg,'LOCAL_DRIFT'));
     }
     report = { ...report, applied_revision: desired.revision, config_state: 'applied', effective_model: null,
       ...await observations(cfg) };

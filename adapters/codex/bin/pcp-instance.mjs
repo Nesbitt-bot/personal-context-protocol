@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { VERSION, CAPABILITIES, load, atomic, origin, defaultConfig, json, call, diagnostic } from '../lib/instance.mjs';
 import { cycle, watch } from '../lib/poll.mjs';
 import { track } from '../lib/transcript.mjs';
+import { configureRecovery } from '../lib/discovery.mjs';
 
 export async function main(args = process.argv.slice(2)) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { config: {type:'string'}, output:{type:'string'}, key:{type:'string'}, base:{type:'string'}, 'no-browser':{type:'boolean'} } });
@@ -46,6 +47,10 @@ export async function main(args = process.argv.slice(2)) {
     console.info('PCP instance connected; settings applied. Run watch for continuous synchronization.');return;
   }
   const cfg = await load(file);
+  if (command === 'recover-workspace') {
+    await configureRecovery(cfg,positionals[1]);
+    console.info(`PCP workspace recovery: ${positionals[1]}.`);return;
+  }
   if (command === 'watch') return watch(cfg);
   if (command === 'once') { if (await cycle(cfg) === undefined) throw Error('CHECKIN_BUSY_RETRY'); console.info('PCP check-in completed.');return; }
   if (command === 'hook') {
@@ -64,7 +69,7 @@ export async function main(args = process.argv.slice(2)) {
     } catch (e) { await diagnostic(cfg,'HANDOFF_UNVERIFIED'); throw e; }
   }
   if (command === 'status') { const settings = await json(join(cfg.stateDir,'settings.json'),null); console.info(JSON.stringify({version:VERSION,revision:settings?.revision,diagnostics:await json(join(cfg.stateDir,'diagnostics.json'),[])}));return; }
-  throw Error('Use bind, enroll, once, watch, hook, status, or handoff --key SOURCE --output NEW_FILE');
+  throw Error('Use bind, enroll, once, watch, hook, status, recover-workspace on|off, or handoff --key SOURCE --output NEW_FILE');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(()=>{
   console.error('PCP synchronization incomplete: Codex plugin / local check-in - configuration, authentication, or transcript verification failed; inspect instance diagnostics.');process.exitCode=1;

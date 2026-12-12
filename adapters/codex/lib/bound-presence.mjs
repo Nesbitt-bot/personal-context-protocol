@@ -7,13 +7,13 @@ import { completedTurn, currentActivity, findThreadWriter, writerIsLive } from '
 const lifecycleEvents = new Set(['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd']);
 const validId = id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || '');
 
-export async function trackActivity(cfg, hook, transcriptPath) {
+export async function trackActivity(cfg, hook, transcriptPath, writer=findThreadWriter) {
   const id = hook.session_id;
   if (!validId(id) || !lifecycleEvents.has(hook.hook_event_name)) return;
   const path = join(cfg.stateDir, 'activity', `${id}.json`);
   const previous = await json(path, null);
   const closing = hook.hook_event_name === 'SessionEnd';
-  const owner = closing ? previous?.owner : await findThreadWriter(id) ?? previous?.owner;
+  const owner = closing ? previous?.owner : await writer(id) ?? previous?.owner;
   const prompt = hook.hook_event_name === 'UserPromptSubmit';
   const ack = prompt && await json(join(cfg.stateDir, 'activity-acks', `${id}.json`), null);
   const newRun = !previous || previous.closed || hook.hook_event_name === 'SessionStart' ||
