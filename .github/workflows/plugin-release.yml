@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: '22'
       - run: node --test adapters/codex/lifecycle.test.mjs
+      - run: node scripts/plugins/package-codex.mjs
+      - run: node "dist/plugins/${{ github.ref_name }}/install.mjs" --verify-only
   release:
     needs: windows
     runs-on: ubuntu-latest

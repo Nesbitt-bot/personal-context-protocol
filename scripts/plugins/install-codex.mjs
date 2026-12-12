@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile, lstat, readdir, mkdir, copyFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { join, resolve, relative } from 'node:path';
+import { join, resolve, relative, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -9,11 +9,11 @@ const root=fileURLToPath(new URL('.',import.meta.url));
 try {
   const manifest=JSON.parse(await readFile(join(root,'release.json')));
   const actual=[];
-  async function walk(dir) {for(const name of await readdir(dir)){const file=join(dir,name),info=await lstat(file);if(info.isSymbolicLink())throw Error('symlink');if(info.isDirectory())await walk(file);else actual.push(relative(root,file));}}
+  async function walk(dir) {for(const name of await readdir(dir)){const file=join(dir,name),info=await lstat(file);if(info.isSymbolicLink())throw Error('symlink');if(info.isDirectory())await walk(file);else actual.push(relative(root,file).split(sep).join('/'));}}
   await walk(root);
   if(actual.some(name=>name!=='release.json'&&!Object.hasOwn(manifest.files,name)))throw Error('unlisted file');
   for(const [name,hash] of Object.entries(manifest.files)) {
-    if(name.startsWith('/')||name.split('/').includes('..'))throw Error('unsafe path');
+    if(name.startsWith('/')||name.includes('\\')||name.includes(':')||name.split('/').includes('..'))throw Error('unsafe path');
     if(createHash('sha256').update(await readFile(join(root,name))).digest('hex')!==hash)throw Error('checksum mismatch');
   }
   const plugin=JSON.parse(await readFile(join(root,'adapters/codex/.codex-plugin/plugin.json')));

@@ -1,5 +1,5 @@
 import { cp, mkdir, readFile, readdir, writeFile, lstat } from 'node:fs/promises';
-import { resolve, join, relative } from 'node:path';
+import { resolve, join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { VERSION, CAPABILITIES } from '../../adapters/codex/lib/instance.mjs';
@@ -17,7 +17,7 @@ async function walk(dir) {
     const file=join(dir,name), info=await lstat(file);
     if(info.isSymbolicLink())throw Error('Cannot package plugin: release / file scan - symbolic links are forbidden');
     if(info.isDirectory())await walk(file);
-    else files[relative(target,file)]=createHash('sha256').update(await readFile(file)).digest('hex');
+    else files[relative(target,file).split(sep).join('/')]=createHash('sha256').update(await readFile(file)).digest('hex');
   }
 }
 await walk(target);
