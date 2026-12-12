@@ -754,3 +754,13 @@ Append what this round actually did below:
   fencing. Added Windows lifecycle tests to the plugin release workflow.
 - Passed 31 adapter tests, 505 application tests with disposable PostgreSQL,
   typecheck, production build and strict Sphinx. No schema or host changes.
+
+### 0.4.24 / Codex 0.4.11: Account resume
+
+- Added migration 039, owner device reads and child launch. Verified repeated
+  bootstrap, competing runs, grant scope, archive and credential revocation.
+- Passed 506 application tests on disposable PostgreSQL, 32 adapter tests,
+  typecheck, production build, strict Sphinx and diff checks. Checked owner
+  preview via curl and dashboard clipboard through adapter context in Chromium.
+- No new environment settings, ports or credentials. Kept unrelated edits in
+  the primary checkout. Live Windows restart remains a device-side check.
