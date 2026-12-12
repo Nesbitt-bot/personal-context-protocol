@@ -949,3 +949,17 @@ See [the lifecycle contract](session-lifecycle.md) for bodies, permissions and e
 
 Read credentials cannot upload, resume, edit tasks, or access topics. Lifecycle
 requests reject unknown fields, including all topic fields. Context reads are no-store.
+
+### Agent session hierarchy
+
+On `POST /api/v1/plugin/lifecycle`, account upload connections can report an
+immediate spawn with `action: "start"`, the child's `native_id` and the
+parent's `parent_native_id` in the same adapter namespace. Use a distinct run
+and session per worker. Do not send an ancestor list, depth, or `resume_from`.
+The server accepts child-first delivery and links only active upload bindings
+on this connection with matching owners and non-group, unarchived sessions.
+Self-links are invalid (400); cycles and conflicting parents return 409.
+This does not bypass task-context policies or their separate depth limit.
+
+`GET /api/v1/sessions` includes `parent_session_id`, the immediate PCP session
+ID or null when missing, pending or invisible. No native parent key is returned.

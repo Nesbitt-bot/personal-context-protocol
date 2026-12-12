@@ -315,3 +315,10 @@ can write never-managed sessions; managed sessions require the new lifecycle.
 `039_session_continuations.sql` adds source and destination links and a latest
 launch index. `policy_task_id` can be null on a source-only context grant.
 Both initialization paths install this idempotently without rewriting history.
+
+## 040: Agent session hierarchy
+
+`040_session_spawns.sql` creates the session edge table and indexes for parents
+and unresolved native IDs. Setup and deploy initialization both install it.
+No existing session is rewritten or classified from its name or task. An
+existing session can acquire a link when its adapter reports the parent on start.

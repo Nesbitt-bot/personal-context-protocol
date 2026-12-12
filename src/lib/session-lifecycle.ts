@@ -9,6 +9,7 @@ import { LifecycleError, type LifecycleTx, lockSession } from './session-writer-
 import { launchParent, type LaunchHints } from './launch-parent';
 import { accountDevice } from './plugin-auth';
 import { resumeParent, recordContinuation } from './session-continuation';
+import { recordSpawn } from './session-spawns';
 export type SessionIdentity = LaunchHints & {native_id?: string; session_id?: string; title?: string; summary?: string; resume_from?:string; expected_parent?:string};
 
 const placeholder = (title: string) => /^(?:Codex session|New Session|Codex #[\da-f]{8})(?: \d+)?$/i.test(title);
@@ -22,6 +23,10 @@ export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connect
   const provider=body.adapter ?? 'codex';
   if (body.native_id && (provider==='opencode')!==body.native_id.startsWith('ses_')) throw new LifecycleError('INVALID_NATIVE_ID',400);
   const key = `${instance.deviceId}:${provider}:${body.native_id}`;
+  if (body.parent_native_id && !accountDevice(instance)) throw new LifecycleError('SESSION_OUTSIDE_CONNECTION_SCOPE',403);
+  // Serialize graph changes before taking individual writer/session locks.
+  const registering = create && accountDevice(instance) && ('action' in body || !!body.parent_native_id);
+  if (registering) await tx.execute(sql`SELECT pg_advisory_xact_lock(40,hashtext(${instance.ownerUserId}))`);
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${key}))`);
   const [binding] = await tx.select().from(connectionSessions).where(and(eq(connectionSessions.instanceId,instance.id),eq(connectionSessions.localKey,key),eq(connectionSessions.purpose,'upload'))).limit(1);
   const target = instance.scopeSessionId || binding?.sessionId;
@@ -50,6 +55,10 @@ export async function resolveLifecycleSession(tx: LifecycleTx, instance: Connect
   }
   if (!session || !await authorizeConnectionSession(instance,session,'upload',tx)) throw new LifecycleError('SESSION_OUTSIDE_CONNECTION_SCOPE',403);
   if (!ending && session.mode === 'locked') throw new LifecycleError('SESSION_READ_ONLY');
+  if (registering && session.externalKey === key) {
+    const parentKey = body.parent_native_id && `${instance.deviceId}:${provider}:${body.parent_native_id}`;
+    await recordSpawn(tx,instance,session.id,key,parentKey);
+  }
   return session;
 }
 

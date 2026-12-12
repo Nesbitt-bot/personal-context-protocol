@@ -679,3 +679,11 @@ read recomputes source authorization. See [lifecycle](session-lifecycle.md).
 owner, reported platform and launch time. Deleting the source clears its pointer;
 deleting the destination removes the link. A null policy on a context grant
 requires a live source link, valid writer and matching task ownership and lineage.
+
+`session_spawns` (040) is a directed forest of session IDs. `child_id` is
+unique; `parent_id` points to the immediate spawning session. A pending claim
+keeps the reporting `instance_id` and device/adapter-qualified `parent_key`
+until an authorized binding exists. Removing either session removes only the
+edge, not the other session. Depth is computed from visible edges, starting at
+zero. Task moves, context policies, undirected links and continuations are
+separate from this tree. A spawn never grants transcript access.

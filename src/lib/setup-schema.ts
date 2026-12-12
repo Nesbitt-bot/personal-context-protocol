@@ -668,6 +668,8 @@ async function applySchema() {
     if (!launchInstalled) await tx.execute(sql.raw(await readFile(join(process.cwd(), 'drizzle/038_context_launch.sql'), 'utf8')));
     const [continuations] = await tx.execute(sql`SELECT 1 FROM schema_migrations WHERE version = '039_session_continuations'`);
     if (!continuations) await tx.execute(sql.raw(await readFile(join(process.cwd(), 'drizzle/039_session_continuations.sql'), 'utf8')));
+    const [spawns] = await tx.execute(sql`SELECT 1 FROM schema_migrations WHERE version = '040_session_spawns'`);
+    if (!spawns) await tx.execute(sql.raw(await readFile(join(process.cwd(), 'drizzle/040_session_spawns.sql'), 'utf8')));
     const [pluginUpdatesInstalled] = await tx.execute(sql`SELECT 1 FROM schema_migrations WHERE version = '037_plugin_outdated_notifications'`);
     if (!pluginUpdatesInstalled) await tx.execute(sql.raw(await readFile(join(process.cwd(), 'drizzle/037_plugin_outdated_notifications.sql'), 'utf8')));
   });

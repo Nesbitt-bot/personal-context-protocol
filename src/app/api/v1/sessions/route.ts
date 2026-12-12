@@ -3,7 +3,7 @@ import { NextResponse, NextRequest } from 'next/server';
 import { authenticateUi } from '@/lib/ui-auth';
 import { visibleSessionsFilter } from '@/lib/session-access';
 import { db } from '@/lib/db';
-import { topics, sessions, events } from '@/lib/schema';
+import { topics, sessions, events, sessionSpawns } from '@/lib/schema';
 import { createId } from '@/lib/auth';
 import { logError } from '@/lib/logging';
 import { createSessionSchema } from '@/lib/validations';
@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
     const allSessions = await db
       .select({
         id: sessions.id,
+        parent_session_id: sessionSpawns.parentId,
         topic_id: sessions.topicId,
         task_id: sessions.taskId,
         project_id: sessions.projectId,
@@ -44,9 +45,14 @@ export async function GET(request: NextRequest) {
         class: sessions.sessionClass,
       })
       .from(sessions)
+      .leftJoin(sessionSpawns, eq(sessionSpawns.childId, sessions.id))
       .where(visibleSessionsFilter(authResult.actor))
       .orderBy(desc(sessions.lastMessageAt), desc(sessions.createdAt));
 
+    const visible = new Set(allSessions.map(s => s.id));
+    for (const session of allSessions) {
+      if (session.parent_session_id && !visible.has(session.parent_session_id)) session.parent_session_id = null;
+    }
     return NextResponse.json({ sessions: allSessions });
   } catch (error) {
     logError({

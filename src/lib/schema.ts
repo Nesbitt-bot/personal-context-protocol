@@ -590,6 +590,14 @@ export const pluginInstances = pgTable('plugin_instances', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ ownerIdx: index('plugin_instances_owner_idx').on(t.ownerUserId) }));
 
+export const sessionSpawns = pgTable('session_spawns', {
+  childId: text('child_id').primaryKey().references(() => sessions.id, { onDelete: 'cascade' }),
+  parentId: text('parent_id').references(() => sessions.id, { onDelete: 'cascade' }),
+  instanceId: text('instance_id').references(() => pluginInstances.id, { onDelete: 'set null' }),
+  parentKey: text('parent_key').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => ({ parentIdx: index('session_spawns_parent_idx').on(t.parentId) }));
+
 export const pluginUpdateNotifications = pgTable('plugin_update_notifications', {
   instanceId: text('instance_id').notNull().references(() => pluginInstances.id, { onDelete: 'cascade' }),
   releaseVersion: text('release_version').notNull(),
