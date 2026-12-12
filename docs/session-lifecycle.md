@@ -55,6 +55,22 @@ stopping at nested policies. Reading history alone never changes completion.
 Completed children remain under their parents after open siblings. Only entirely
 completed branches move to Archived.
 
+## Track subagents
+
+Open **Agent tree** below the session title in the dashboard to navigate
+between related transcripts. A root is depth 0, its children are depth 1,
+and their children are depth 2. PCP does not cap the number of spawn levels.
+An agent runtime can impose its own spawning limits.
+
+The bound Codex adapter reads explicit hook parent IDs and structured
+`source.subagent.thread_spawn` rollout metadata. For forked workers it skips
+copied history before the first native turn. A worker without a thread name
+uses its nickname or a short ID. Linux workspace recovery also recognizes
+these structured spawns under the same opt-in and live-writer checks below.
+The optional Claude and OpenCode context adapters can report native parent
+IDs at registration; their transcript import is separate. Without a distinct
+session ID and a parent signal PCP cannot infer a relationship.
+
 ## Recover a missed Codex launch
 
 On Linux, from the exact checkout where new sessions should be recorded, run

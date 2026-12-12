@@ -1,7 +1,7 @@
 import { open, readdir, readlink, realpath, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { atomic, diagnostic, json } from './instance.mjs';
-import { source } from './transcript.mjs';
+import { source, spawnParent } from './transcript.mjs';
 import { runLifecycle, lifecycleFile } from './lifecycle.mjs';
 import { writerIsLive } from './local-activity.mjs';
 import { repositoryKey } from './launch.mjs';
@@ -66,8 +66,9 @@ export async function recoverLaunches(cfg,settings,request=fetch,{candidates=liv
       if(await json(lifecycleFile(cfg,id),null))continue;
       const hook={session_id:id,transcript_path:path,hook_event_name:'SessionStart'};
       const meta=await launchMetadata(await source(cfg,hook));
-      if(meta?.id!==id || !['vscode','cli'].includes(meta.source) || !(Date.parse(meta.timestamp)>=rule.since))continue;
-      if(meta.cwd!==rule.cwd || await repositoryKey(meta.cwd,git)!==rule.projectKey || !await threadTitle(cfg,id))continue;
+      const parent=spawnParent(meta);
+      if(meta?.id!==id || (!parent && !['vscode','cli'].includes(meta.source)) || !(Date.parse(meta.timestamp)>=rule.since))continue;
+      if(meta.cwd!==rule.cwd || await repositoryKey(meta.cwd,git)!==rule.projectKey || (!parent && !await threadTitle(cfg,id)))continue;
       if(!await writerIsLive(owner))continue;
       hook.cwd=meta.cwd;
       await runLifecycle(cfg,hook,request,{recover:{projectKey:rule.projectKey,owner}});

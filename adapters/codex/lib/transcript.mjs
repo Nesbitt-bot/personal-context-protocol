@@ -6,13 +6,29 @@ import { atomic, call, diagnostic, locked, json } from './instance.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 const modelName = value => typeof value === 'string' && /^[a-z0-9][a-z0-9._:/+-]{0,99}$/i.test(value) && value !== 'unknown' ? value : undefined;
-export function parseTranscript(text, id) {
+export function spawnParent(meta) {
+  const spawn = meta?.source?.subagent?.thread_spawn;
+  const parent = spawn?.parent_thread_id;
+  if (typeof parent !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(parent) ||
+      parent === meta.id || (meta.parent_thread_id && meta.parent_thread_id !== parent)) return;
+  return parent;
+}
+export function parseRollout(text, id) {
   const records = text.split('\n').filter(x => x.trim()).map(line => JSON.parse(line));
-  if (records.find(r => r.type === 'session_meta')?.payload?.id !== id) throw Error('TRANSCRIPT_IDENTITY_MISMATCH');
+  const meta = records.find(r => r.type === 'session_meta')?.payload;
+  if (meta?.id !== id) throw Error('TRANSCRIPT_IDENTITY_MISMATCH');
+  const parent = spawnParent(meta);
+  // Forked workers replay the parent's messages before their first native turn.
+  // The history ordinal is not a JSONL line number. Wait for the turn boundary.
+  let inherited = !!meta.source?.subagent && !!(meta.forked_from_id || meta.subagent_history_start_ordinal != null);
   const seen = new Map(), messages = [];
   let turnModel;
   for (const record of records) {
     const p = record.payload;
+    if (inherited) {
+      if (record.type !== 'event_msg' || !['task_started','turn_started'].includes(p?.type)) continue;
+      inherited = false;
+    }
     if (record.type === 'event_msg' && ['task_started','turn_started'].includes(p?.type)) turnModel = undefined;
     if (record.type === 'turn_context') {
       turnModel = modelName(p?.model);
@@ -33,7 +49,10 @@ export function parseTranscript(text, id) {
       ...(time && time >= 946684800000 ? { provider_timestamp: new Date(time).toISOString() } : {}) });
   }
   if (messages.length > 20000) throw Error('TRANSCRIPT_TOO_LARGE');
-  return messages;
+  return {messages, parent, nickname: meta.agent_nickname || meta.source?.subagent?.thread_spawn?.agent_nickname};
+}
+export function parseTranscript(text, id) {
+  return parseRollout(text, id).messages;
 }
 export async function source(cfg, hook) {
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(hook.session_id || '')) throw Error('INVALID_SESSION_ID');

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomic, call, json, locked, diagnostic } from './instance.mjs';
-import { parseTranscript, receiptMatches, source, syncTranscript, track } from './transcript.mjs';
+import { parseRollout, receiptMatches, source, syncTranscript, track } from './transcript.mjs';
 import { trackActivity } from './bound-presence.mjs';
 import { findThreadWriter, writerIsLive } from './local-activity.mjs';
 import { redactSecrets } from './redact.mjs';
@@ -16,19 +16,21 @@ export function resumeMarker(prompt) {
   if(match)return {source:match[1],parent:match[2]==='-'?undefined:match[2],revision:match[3]};
 }
 export async function metadata(cfg,hook) {
-  const title = taskTitle(hook.task_title) || await threadTitle(cfg, hook.session_id);
-  let rows=[];
-  if(hook.transcript_path) rows=parseTranscript(await readFile(await source(cfg,hook),'utf8'),hook.session_id);
-  const prompts=rows.filter(r=>r.role==='user').map(r=>r.content);
+  const rollout = hook.transcript_path ? parseRollout(await readFile(await source(cfg,hook),'utf8'),hook.session_id) : {messages:[]};
+  const parent = rollout.parent || hook.parentNativeId;
+  const nickname = typeof rollout.nickname === 'string' && taskTitle(`Subagent: ${rollout.nickname}`);
+  const title = taskTitle(hook.task_title) || await threadTitle(cfg, hook.session_id) ||
+    (parent ? nickname || `Subagent ${hook.session_id.slice(-8)}` : undefined);
+  const prompts=rollout.messages.filter(r=>r.role==='user').map(r=>r.content);
   if(hook.prompt?.trim())prompts.push(redactSecrets(hook.prompt).text.trim());
-  const marker=resumeMarker(prompts[0]);
+  const marker=!parent && resumeMarker(prompts[0]);
   if (marker) {
     while(resumeMarker(prompts[0]))prompts.shift();
     return {marker,summary:prompts.length?`Request: ${prompts.at(-1).slice(0,1800)}`:undefined};
   }
-  if(!prompts.length)return {title:hook.task_title?title:undefined};
+  if(!prompts.length)return {parent,title:hook.task_title || parent?title:undefined};
   const first=prompts[0].replace(/\s+/g,' ').trim();
-  return {title,summary:`Request: ${first.slice(0,1800)}${prompts.length>1?`\nLatest request: ${prompts.at(-1).slice(0,1800)}`:''}`};
+  return {parent,title,summary:`Request: ${first.slice(0,1800)}${prompts.length>1?`\nLatest request: ${prompts.at(-1).slice(0,1800)}`:''}`};
 }
 
 /** Persist the run before network I/O: retries keep their identity. A new actual
@@ -61,7 +63,7 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
     if(hook.task_title && state.status==='starting')state.taskTitle=taskTitle(hook.task_title);
     // Windows has no /proc writer handle. Unknown liveness is not an end event.
     if(state.status!=='releasing' && (hook.hook_event_name==='SessionEnd' || (poll && state.owner && !await confirmWriter(state.owner))))state.status='closing';
-    const current={...hook,task_title:state.taskTitle,transcript_path:state.transcript_path};
+    const current={...hook,parentNativeId:state.parentNativeId,task_title:state.taskTitle,transcript_path:state.transcript_path};
     const checkChanges=poll && state.status==='active' && !state.owner;
     if(checkChanges && !current.transcript_path)return;
     if(recover){
@@ -77,7 +79,8 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
         await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'end'},request);
         state.status='closed';state.context=null;delete state.lastError;await atomic(file,JSON.stringify(state));return state;
       }
-      const {marker,...meta}=await metadata(cfg,current);
+      const {marker,parent,...meta}=await metadata(cfg,current);
+      if(parent)state.parentNativeId=parent;
       const submitted=resumeMarker(hook.prompt);
       if(submitted && (submitted.source!==marker?.source || (state.remoteId && state.resume?.source!==submitted.source)))throw Error('FRESH_SESSION_REQUIRED');
       if(marker && !state.remoteId && !state.resume){
@@ -89,7 +92,7 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
         const receipt=await json(join(cfg.stateDir,'receipts',`${id}.json`),null);
         if (receipt?.instance_id!==cfg.instanceId || receipt?.baseUrl!==cfg.baseUrl) return {...state,needsTitle:true};
       }
-      const launch=state.remoteId?{}:state.resume?{resume_from:state.resume.source,expected_parent:state.resume.parent}:{project_key:state.projectKey,parent_native_id:state.parentNativeId};
+      const launch=state.remoteId?{parent_native_id:state.parentNativeId}:state.resume?{resume_from:state.resume.source,expected_parent:state.resume.parent}:{project_key:state.projectKey,parent_native_id:state.parentNativeId};
       const result=await call(cfg,'lifecycle',{native_id:id,run_id:state.runId,action:'start',...launch,...meta},request);
       Object.assign(state,{externalKey:result.external_key,remoteId:result.session_id,taskId:result.task_id,expiresAt:result.lease.expires_at});
       if(state.status!=='closing')state.status='active';
