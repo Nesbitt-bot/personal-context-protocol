@@ -69,7 +69,7 @@ export async function runLifecycle(cfg,hook,request=fetch,{poll=false,confirmWri
       await track(cfg,hook);
     }
     if(!checkChanges)await atomic(file,JSON.stringify(state));
-    if(recover)await trackActivity(cfg,hook,hook.transcript_path,async()=>owner);
+    if(recover)await trackActivity(cfg,hook,hook.transcript_path,owner);
     try {
       // Leave idle leases to expire; a changed rollout must reacquire the same run.
       if(checkChanges && await receiptMatches(cfg,current,state.remoteId))return;

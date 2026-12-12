@@ -7,13 +7,13 @@ import { completedTurn, currentActivity, findThreadWriter, writerIsLive } from '
 const lifecycleEvents = new Set(['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd']);
 const validId = id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || '');
 
-export async function trackActivity(cfg, hook, transcriptPath, writer=findThreadWriter) {
+export async function trackActivity(cfg, hook, transcriptPath, recoveredOwner) {
   const id = hook.session_id;
   if (!validId(id) || !lifecycleEvents.has(hook.hook_event_name)) return;
   const path = join(cfg.stateDir, 'activity', `${id}.json`);
   const previous = await json(path, null);
   const closing = hook.hook_event_name === 'SessionEnd';
-  const owner = closing ? previous?.owner : await writer(id) ?? previous?.owner;
+  const owner = closing ? previous?.owner : recoveredOwner ?? await findThreadWriter(id) ?? previous?.owner;
   const prompt = hook.hook_event_name === 'UserPromptSubmit';
   const ack = prompt && await json(join(cfg.stateDir, 'activity-acks', `${id}.json`), null);
   const newRun = !previous || previous.closed || hook.hook_event_name === 'SessionStart' ||
@@ -25,9 +25,11 @@ export async function trackActivity(cfg, hook, transcriptPath, writer=findThread
     await atomic(join(cfg.stateDir, 'completions', id, `${digest}.json`), JSON.stringify(completion));
   }
   if (!owner && !completion) return;
-  await atomic(path, JSON.stringify({ owner, run, closed: closing, changedAt: Date.now(),
-    activity: prompt ? 'working' : 'idle',
-  }));
+  // Discovery synthesizes SessionStart after the turn may already have begun.
+  // Only a real hook should take precedence over earlier rollout markers.
+  const changedAt = recoveredOwner ? 0 : Date.now();
+  const activity = recoveredOwner ? await currentActivity(transcriptPath, 'idle', changedAt) : prompt ? 'working' : 'idle';
+  await atomic(path, JSON.stringify({ owner, run, closed: closing, changedAt, activity }));
 }
 
 export async function refreshActivity(cfg, id, settings, request = fetch, dependencies = {}) {
