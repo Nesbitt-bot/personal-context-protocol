@@ -738,3 +738,11 @@ Append what this round actually did below:
   a stalled parallel worker), curl brief retrieval and Chromium publication.
 - Tested nested placement, archive boundaries, immutable reads after deletion,
   stale revisions and mixed branches. No new host ports or required variables.
+
+## 2026-12-11: Missed launch recovery and elapsed activity (0.4.22 / Codex 0.4.9)
+
+- Verified 505 application tests on disposable PostgreSQL, typecheck, production
+  build, 29 serial adapter tests and 28 Codex tests in network-isolated Alpine.
+- Chromium observed 58s, 59s and 1m without refetching tasks. Recovery tests
+  cover scope, naming, writer liveness, closed runs, concurrent starts and retry.
+  The optional local recovery rule needs no new host ports or server settings.
