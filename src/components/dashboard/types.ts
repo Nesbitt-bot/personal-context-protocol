@@ -9,6 +9,7 @@ export interface Topic {
 
 export interface Session {
   id: string;
+  parent_session_id?: string | null;
   topic_id: string | null;
   task_id: string | null;
   project_id: string | null;

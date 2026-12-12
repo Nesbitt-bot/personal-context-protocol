@@ -4,6 +4,7 @@ import { sessionActivityLight } from '@/lib/presence';
 import { relativeTime } from '@/lib/relative-time';
 import { useLights, PresenceLight, SessionConnectionStatus } from '@/components/presence';
 import { SessionResume } from '@/components/session-resume';
+import { AgentTree } from './agent-tree';
 
 import { useEffect, useState } from 'react';
 import { Archive, Check, ClipboardPaste, KeyRound, Lock, RotateCcw, Settings2, Shield, ShieldAlert } from 'lucide-react';
@@ -208,6 +209,8 @@ export function SessionWorkspace({
                   {relativeTime(selectedSession.last_message_at, now)}
                 </button>
               </div>
+
+              <AgentTree sessions={sessions} selected={selectedSession} />
 
               {/* Row 2: mode toggle + sync status (left), key/clipboard/gear (right). */}
               <div className="mt-2 flex items-center justify-between gap-4">
