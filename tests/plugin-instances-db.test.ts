@@ -317,6 +317,40 @@ describe.skipIf(!enabled)('owner scoped plugin settings and verified sync (Postg
     await raw`UPDATE plugin_instances SET revoked=true WHERE token_hash=${hash}`;
     expect((await rotate(req({credential_hash:'a'.repeat(64)},next))).status).toBe(401);
   });
+  it('links nested agent sessions out of order without granting access or moving tasks',async()=>{
+    const {POST:start}=await import('../src/app/api/v1/plugin/lifecycle/route');
+    const {GET:list}=await import('../src/app/api/v1/sessions/route');
+    const device=await pair('spawn-tree');
+    const nodes=Array.from({length:5},(_,i)=>({native_id:crypto.randomUUID(),run_id:crypto.randomUUID(),title:`Explore branch ${i}`,action:'start'}));
+    const launch=(child:number,parent?:number,secret=device.token)=>start(req({...nodes[child],parent_native_id:parent===undefined?undefined:nodes[parent].native_id},secret));
+    const ids:string[]=[];
+    const parents=async()=>{
+      const result=await (await list(req(undefined,browser,'GET'))).json();
+      return Object.fromEntries(result.sessions.map((s:{id:string;parent_session_id:string|null})=>[s.id,s.parent_session_id]));
+    };
+    for(const i of [3,2,1,0,4]){
+      const response=await launch(i,i===0?undefined:i===4?1:i-1);
+      expect(response.status).toBe(200);
+      const row=await response.json();ids[i]=row.session_id;
+      expect((await raw`SELECT parent_id FROM tasks WHERE id=${row.task_id}`)[0].parent_id).toBeNull();
+      if(i===3)expect((await parents())[ids[3]]).toBeNull();
+    }
+    expect(new Set(ids).size).toBe(5);
+    expect((await (await launch(3,2)).json()).session_id).toBe(ids[3]);
+    expect((await launch(0,0)).status).toBe(400);
+    expect((await (await launch(0,3)).json()).code).toBe('SESSION_PARENT_CYCLE');
+    expect((await (await launch(3,0)).json()).code).toBe('SESSION_PARENT_CONFLICT');
+    const tree=await parents();
+    expect(ids.map(id=>tree[id])).toEqual([null,ids[0],ids[1],ids[2],ids[1]]);
+    const second=await pair('other-spawn-tree');
+    const isolated=await (await launch(3,2,second.token)).json();
+    expect((await parents())[isolated.session_id]).toBeNull();
+    await raw`UPDATE sessions SET class='group' WHERE id=${ids[1]}`;
+    const visible=await parents();
+    expect(visible[ids[1]]).toBeUndefined();
+    expect(visible[ids[2]]).toBeNull();
+    expect(visible[ids[3]]).toBe(ids[2]);
+  });
   it('revoked credentials cannot check in or sync',async()=>{
     expect((await instances.PATCH(req({id:instanceId,revision:2,revoke:true},browser,'PATCH'))).status).toBe(200);
     expect((await checkin.POST(req({},token))).status).toBe(401);

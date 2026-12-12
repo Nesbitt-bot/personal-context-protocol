@@ -26,6 +26,23 @@ async function fixture(){
   }
   return {cfg,hook,calls,request,transcript};
 }
+test('forked subagents do not upload or resume from copied parent history',async()=>{
+  const {cfg,hook,calls,request,transcript}=await fixture();await transcript();
+  const parent='01a26797-4086-7f02-919f-aa29fb245141';
+  const source={subagent:{thread_spawn:{parent_thread_id:parent,depth:2}}};
+  const rows=[{type:'session_meta',payload:{id,source,forked_from_id:parent,subagent_history_start_ordinal:345}},
+    {type:'response_item',payload:{type:'message',role:'user',content:'PCP-RESUME ses_parent'}}];
+  assert.deepEqual(parseTranscript(rows.map(JSON.stringify).join('\n'),id),[]);
+  rows.push({type:'event_msg',payload:{type:'task_started'}},
+    {type:'response_item',payload:{type:'message',role:'user',content:'Analyze the trace'}});
+  await writeFile(hook.transcript_path,rows.map(JSON.stringify).join('\n'));
+  await runLifecycle(cfg,hook,request);
+  assert.equal(calls[0].body.parent_native_id,parent);
+  assert.equal(calls[0].body.resume_from,undefined);
+  assert.equal(calls[0].body.summary,'Request: Analyze the trace');
+  assert.equal(calls.at(-1).body.expected_ids.length,1);
+  assert.ok(!JSON.stringify(calls).includes('ses_parent'));
+});
 test('resume precedes naming, survives retries and warns once per changed source revision',async()=>{
   const {cfg,hook,request,calls}=await fixture();
   await mkdir(cfg.codexHome,{recursive:true});

@@ -71,6 +71,19 @@ test('late discovery shows an in-flight turn without overriding a real Stop',lin
   assert.equal(await heartbeat(),'idle');
 });
 
+test('opt-in recovery accepts unnamed nested workers only with a valid structured spawn',linux,async t=>{
+  const f=await fixture(t);await f.enable();
+  const parent='01a26797-4086-7f02-919f-aa29fb245141';
+  for(const parent_thread_id of [id,'invalid',parent]){
+    await f.write({source:{subagent:{thread_spawn:{parent_thread_id,depth:3,agent_nickname:'Vega'}}}});
+    await f.scan();
+    if(parent_thread_id!==parent)assert.equal(f.calls.length,0);
+  }
+  assert.equal(f.calls[0].parent_native_id,parent);
+  assert.equal(f.calls[0].title,'Subagent: Vega');
+  assert.equal(f.calls.at(-1).expected_ids.length,1);
+});
+
 test('recovery requires local opt-in, matching upload scope, fresh checkout metadata and live owner',linux,async t=>{
   const f=await fixture(t);await f.name();await f.write();await f.scan();
   await f.enable();await f.write();
