@@ -746,3 +746,11 @@ Append what this round actually did below:
 - Chromium observed 58s, 59s and 1m without refetching tasks. Recovery tests
   cover scope, naming, writer liveness, closed runs, concurrent starts and retry.
   The optional local recovery rule needs no new host ports or server settings.
+
+## 2026-12-11: Windows polling (0.4.23 / Codex 0.4.10)
+
+- Reproduced a stale upload after a missed Stop without a native writer handle.
+  Tested delayed titles, same-run retry, idle expiry, foreign connections and
+  fencing. Added Windows lifecycle tests to the plugin release workflow.
+- Passed 31 adapter tests, 505 application tests with disposable PostgreSQL,
+  typecheck, production build and strict Sphinx. No schema or host changes.
